@@ -1,0 +1,113 @@
+#pragma once
+// Pullup Selecta — 16-pad sampler voice engine. Plain C++, no JUCE dependency.
+#include "Model.h"
+#include "Sequencer.h"
+#include <array>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace ps
+{
+struct SampleData
+{
+    std::vector<float> left, right; // right is empty for mono
+    double sampleRate = 44100;
+    int frames() const { return (int) left.size(); }
+    bool stereo() const { return ! right.empty(); }
+    double seconds() const { return frames() / sampleRate; }
+};
+
+enum class Vintage : int { Off, MPC60, SP1200, S950 };
+enum class FilterType : int { LowPass, HighPass, BandPass };
+
+struct PadParams
+{
+    std::string name;
+    int family = 0;        // 0 drums, 1 hats and perc, 2 vocal and melodic, 3 bass and FX
+    float tune = 0;        // semitones
+    float start = 0, end = 1;
+    bool reverse = false;
+    bool gated = false;
+    float attackMs = 1, decayMs = 600;
+    FilterType filter = FilterType::LowPass;
+    float cutoff = 20000, resonance = 0.7f;
+    float drive = 0;
+    Vintage vintage = Vintage::Off;
+    int choke = 0;         // 0 off, 1..4
+    float level = 0.8f, pan = 0;
+    float accent = 0.25f;
+    bool followGroove = true, mute = false, solo = false;
+    bool sliceOn = false;
+    int sliceCount = 8;    // 0 = automatic (transients)
+};
+
+/** A pad's audio, prepared for playback: the original plus processed forward and reversed copies. */
+struct SampleSet
+{
+    SampleData original;
+    SampleData forward, reversed; // with the vintage mode baked in
+    std::vector<double> autoSlices; // start points as fractions, from transient detection
+    std::string placeholderKey;     // non-empty for built-in placeholder sounds
+};
+
+std::shared_ptr<const SampleSet> makeSampleSet (SampleData original, Vintage v, std::string placeholderKey = {});
+std::vector<double> detectSlices (const SampleData& d);
+std::vector<double> slicePoints (const PadParams& p, const SampleSet& s);
+
+class Sampler
+{
+public:
+    Sampler();
+    void prepare (double sampleRate);
+
+    std::array<PadParams, kPads> params;
+    std::array<std::shared_ptr<const SampleSet>, kPads> samples;
+
+    float masterGain = 0.8f;
+    bool busComp = true;
+
+    void trigger (const TriggerEvent& e, int offsetInBlock);
+    void render (float* left, float* right, int numSamples);
+    void allNotesOff();
+
+private:
+    struct Biquad
+    {
+        double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
+        double z1[2] {}, z2[2] {};
+        void set (FilterType t, double freq, double q, double sr);
+        float process (float x, int ch)
+        {
+            const double y = b0 * x + z1[ch];
+            z1[ch] = b1 * x - a1 * y + z2[ch];
+            z2[ch] = b2 * x - a2 * y;
+            return (float) y;
+        }
+    };
+
+    enum class Stage { Attack, Decay, Hold, Release, Off };
+
+    struct Voice
+    {
+        bool active = false;
+        int pad = 0, choke = 0;
+        std::shared_ptr<const SampleSet> set;
+        const SampleData* data = nullptr;
+        double pos = 0, inc = 1, endPos = 0;
+        int delay = 0, fadeAt = -1;
+        int64_t age = 0;
+        Stage stage = Stage::Off;
+        double env = 0, peak = 1, attackInc = 1, decayCoef = 0.999, releaseCoef = 0.99;
+        int64_t holdLeft = 0, lifeLeft = 0;
+        bool useFilter = false, useVintage = false, useDrive = false;
+        Biquad filter, vintageLp;
+        float driveAmt = 0, gainL = 1, gainR = 1;
+    };
+
+    double sr = 44100;
+    int64_t ageCounter = 0;
+    std::array<Voice, 64> voices;
+    double compEnv = 0;
+};
+} // namespace ps

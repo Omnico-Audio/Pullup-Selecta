@@ -1,0 +1,264 @@
+#include "Sampler.h"
+#include <algorithm>
+#include <cmath>
+
+namespace ps
+{
+static constexpr double kPi = 3.14159265358979323846;
+
+static SampleData applyVintage (const SampleData& in, Vintage v)
+{
+    if (v != Vintage::MPC60 && v != Vintage::SP1200) return in;
+    SampleData out = in;
+    const double q = 2048.0, hold = in.sampleRate / 26040.0;
+    auto proc = [&] (std::vector<float>& d)
+    {
+        double acc = 0;
+        float last = 0;
+        for (auto& x : d)
+        {
+            if (v == Vintage::SP1200)
+            {
+                acc += 1;
+                if (acc >= hold) { acc -= hold; last = x; }
+                x = (float) (std::round (last * q) / q);
+            }
+            else x = (float) (std::round (x * q) / q);
+        }
+    };
+    proc (out.left);
+    if (out.stereo()) proc (out.right);
+    return out;
+}
+
+std::vector<double> detectSlices (const SampleData& d)
+{
+    const int F = 512, n = d.frames();
+    std::vector<double> pts { 0.0 };
+    double avg = 0;
+    int last = 0;
+    for (int f = 0; f * F < n; ++f)
+    {
+        double e = 0;
+        for (int i = f * F; i < std::min (n, (f + 1) * F); ++i) e += (double) d.left[(size_t) i] * d.left[(size_t) i];
+        e /= F;
+        if (f > 2 && e > avg * 2.2 && e > 0.002 && (f * F - last) > 0.06 * d.sampleRate && pts.size() < 64)
+        {
+            pts.push_back ((double) f * F / n);
+            last = f * F;
+        }
+        avg = avg * 0.8 + e * 0.2;
+    }
+    if (pts.size() > 1) return pts;
+    std::vector<double> even;
+    for (int i = 0; i < 8; ++i) even.push_back (i / 8.0);
+    return even;
+}
+
+std::shared_ptr<const SampleSet> makeSampleSet (SampleData original, Vintage v, std::string key)
+{
+    auto s = std::make_shared<SampleSet>();
+    s->forward = applyVintage (original, v);
+    s->reversed = s->forward;
+    std::reverse (s->reversed.left.begin(), s->reversed.left.end());
+    std::reverse (s->reversed.right.begin(), s->reversed.right.end());
+    s->autoSlices = detectSlices (original);
+    s->original = std::move (original);
+    s->placeholderKey = std::move (key);
+    return s;
+}
+
+std::vector<double> slicePoints (const PadParams& p, const SampleSet& s)
+{
+    if (p.sliceCount <= 0) return s.autoSlices;
+    std::vector<double> v;
+    for (int i = 0; i < p.sliceCount; ++i) v.push_back ((double) i / p.sliceCount);
+    return v;
+}
+
+void Sampler::Biquad::set (FilterType t, double freq, double q, double rate)
+{
+    freq = std::clamp (freq, 20.0, rate * 0.45);
+    q = std::max (0.1, q);
+    const double w = 2 * kPi * freq / rate, cw = std::cos (w), alpha = std::sin (w) / (2 * q);
+    double nb0, nb1, nb2;
+    switch (t)
+    {
+        case FilterType::HighPass: nb0 = (1 + cw) / 2; nb1 = -(1 + cw); nb2 = (1 + cw) / 2; break;
+        case FilterType::BandPass: nb0 = alpha; nb1 = 0; nb2 = -alpha; break;
+        default:                   nb0 = (1 - cw) / 2; nb1 = 1 - cw; nb2 = (1 - cw) / 2; break;
+    }
+    const double a0 = 1 + alpha;
+    b0 = nb0 / a0; b1 = nb1 / a0; b2 = nb2 / a0;
+    a1 = -2 * cw / a0; a2 = (1 - alpha) / a0;
+    z1[0] = z1[1] = z2[0] = z2[1] = 0;
+}
+
+Sampler::Sampler() {}
+
+void Sampler::prepare (double sampleRate)
+{
+    sr = sampleRate;
+    allNotesOff();
+    compEnv = 0;
+}
+
+void Sampler::allNotesOff()
+{
+    for (auto& v : voices) { v.active = false; v.set.reset(); }
+}
+
+void Sampler::trigger (const TriggerEvent& e, int offset)
+{
+    if (e.pad < 0 || e.pad >= kPads) return;
+    const auto set = samples[(size_t) e.pad];
+    if (! set || set->forward.frames() < 2) return;
+
+    const PadParams& p = params[(size_t) e.pad];
+    const Step* st = e.hasStep ? &e.step : nullptr;
+    auto lock = [&] (LockParam lp, float base) { return st && st->hasLock (lp) ? st->locks[(size_t) lp] : base; };
+
+    const float tune = lock (LockParam::Tune, p.tune) + (st ? (float) st->pitch : 0.0f);
+    double s0 = lock (LockParam::Start, p.start), s1 = p.end;
+    if (p.sliceOn)
+    {
+        const auto pts = slicePoints (p, *set);
+        const int n = (int) pts.size();
+        int si = (st && st->slice >= 0) ? st->slice : (e.stepIndex % std::max (1, n));
+        si = std::clamp (si, 0, n - 1);
+        s0 = pts[(size_t) si];
+        s1 = si + 1 < n ? pts[(size_t) si + 1] : 1.0;
+    }
+    if (s1 <= s0) s1 = std::min (1.0, s0 + 0.01);
+
+    const SampleData& d = p.reverse ? set->reversed : set->forward;
+    const double len = d.frames();
+
+    if (p.choke > 0)
+        for (auto& v : voices)
+            if (v.active && v.choke == p.choke && v.stage != Stage::Off)
+                v.fadeAt = std::max (offset, v.delay);
+
+    Voice* v = nullptr;
+    for (auto& c : voices) if (! c.active) { v = &c; break; }
+    if (v == nullptr) v = &*std::min_element (voices.begin(), voices.end(), [] (auto& a, auto& b) { return a.age < b.age; });
+
+    v->active = true;
+    v->pad = e.pad;
+    v->choke = p.choke;
+    v->set = set;
+    v->data = &d;
+    v->pos = p.reverse ? (1 - s1) * len : s0 * len;
+    v->endPos = v->pos + (s1 - s0) * len;
+    v->inc = std::pow (2.0, tune / 12.0) * d.sampleRate / sr;
+    v->delay = offset;
+    v->fadeAt = -1;
+    v->age = ++ageCounter;
+
+    v->peak = std::pow (std::clamp (e.velocity, 1.0f, 127.0f) / 127.0, 1.4) * 0.95;
+    v->env = 0;
+    const double attackSamples = std::max (1.0, (p.attackMs / 1000.0 + 0.0015) * sr);
+    v->attackInc = v->peak / attackSamples;
+    const double decaySec = lock (LockParam::Decay, p.decayMs) / 1000.0;
+    v->decayCoef = std::exp (-1.0 / (std::max (0.001, decaySec / 4.6) * sr));
+    v->releaseCoef = std::exp (-1.0 / (0.012 * sr));
+    v->stage = Stage::Attack;
+    if (p.gated)
+    {
+        const double gate = st ? st->gate / 100.0 : 1.0;
+        v->holdLeft = (int64_t) (std::max (0.01, e.stepSeconds * gate) * sr);
+        v->lifeLeft = v->holdLeft + (int64_t) (0.08 * sr);
+    }
+    else
+    {
+        v->holdLeft = 0;
+        v->lifeLeft = (int64_t) (attackSamples + decaySec * 1.2 * sr);
+    }
+
+    const float cutoff = lock (LockParam::Cutoff, p.cutoff);
+    v->useFilter = ! (p.filter == FilterType::LowPass && cutoff >= 19000);
+    if (v->useFilter) v->filter.set (p.filter, cutoff, lock (LockParam::Resonance, p.resonance), sr);
+    v->useVintage = p.vintage == Vintage::MPC60 || p.vintage == Vintage::S950;
+    if (v->useVintage)
+        v->vintageLp.set (FilterType::LowPass, p.vintage == Vintage::MPC60 ? 15000 : 7500, p.vintage == Vintage::MPC60 ? 0.5 : 2.5, sr);
+    const float drive = std::max (lock (LockParam::Drive, p.drive), p.vintage == Vintage::S950 ? 0.15f : 0.0f);
+    v->useDrive = drive > 0.01f;
+    v->driveAmt = std::round (drive * 20) * 2.5f;
+
+    const double angle = (std::clamp (p.pan, -1.0f, 1.0f) + 1) * kPi / 4;
+    v->gainL = (float) (std::cos (angle) * std::sqrt (2.0) * p.level);
+    v->gainR = (float) (std::sin (angle) * std::sqrt (2.0) * p.level);
+}
+
+void Sampler::render (float* L, float* R, int n)
+{
+    for (auto& v : voices)
+    {
+        if (! v.active) continue;
+        const SampleData& d = *v.data;
+        const int frames = d.frames();
+        for (int i = v.delay; i < n; ++i)
+        {
+            if (v.fadeAt >= 0 && i >= v.fadeAt)
+            {
+                v.stage = Stage::Release;
+                v.releaseCoef = std::exp (-1.0 / (0.006 * sr));
+                v.lifeLeft = std::min<int64_t> (v.lifeLeft, (int64_t) (0.05 * sr));
+                v.fadeAt = -1;
+            }
+            if (v.pos >= v.endPos || v.pos >= frames - 1 || v.lifeLeft-- <= 0) { v.active = false; break; }
+
+            const int i0 = (int) v.pos;
+            const float fr = (float) (v.pos - i0);
+            float xl = d.left[(size_t) i0] + (d.left[(size_t) i0 + 1] - d.left[(size_t) i0]) * fr;
+            float xr = d.stereo() ? d.right[(size_t) i0] + (d.right[(size_t) i0 + 1] - d.right[(size_t) i0]) * fr : xl;
+            v.pos += v.inc;
+
+            if (v.useFilter) { xl = v.filter.process (xl, 0); xr = v.filter.process (xr, 1); }
+            if (v.useVintage) { xl = v.vintageLp.process (xl, 0); xr = v.vintageLp.process (xr, 1); }
+            if (v.useDrive)
+            {
+                const float a = v.driveAmt;
+                xl = (1 + a) * xl / (1 + a * std::abs (xl));
+                xr = (1 + a) * xr / (1 + a * std::abs (xr));
+            }
+
+            switch (v.stage)
+            {
+                case Stage::Attack:
+                    v.env += v.attackInc;
+                    if (v.env >= v.peak) { v.env = v.peak; v.stage = v.holdLeft > 0 ? Stage::Hold : Stage::Decay; }
+                    break;
+                case Stage::Decay:   v.env *= v.decayCoef; break;
+                case Stage::Hold:    if (--v.holdLeft <= 0) v.stage = Stage::Release; break;
+                case Stage::Release: v.env *= v.releaseCoef; break;
+                case Stage::Off:     break;
+            }
+            if (v.stage != Stage::Attack && v.env < 1e-5) { v.active = false; break; }
+
+            L[i] += xl * (float) v.env * v.gainL;
+            R[i] += xr * (float) v.env * v.gainR;
+        }
+        v.delay = 0;
+        if (v.fadeAt >= 0) v.fadeAt = 0;
+        if (! v.active) v.set.reset();
+    }
+
+    // Bus compressor (threshold -14 dB, ratio 3:1, 10 ms attack, 150 ms release) and master gain.
+    const double att = std::exp (-1.0 / (0.010 * sr)), rel = std::exp (-1.0 / (0.150 * sr));
+    for (int i = 0; i < n; ++i)
+    {
+        float g = masterGain;
+        if (busComp)
+        {
+            const double peak = std::max (std::abs (L[i]), std::abs (R[i]));
+            compEnv = peak > compEnv ? att * compEnv + (1 - att) * peak : rel * compEnv + (1 - rel) * peak;
+            const double db = 20 * std::log10 (compEnv + 1e-9);
+            const double over = db + 14.0;
+            if (over > 0) g *= (float) std::pow (10.0, -(over - over / 3.0) / 20.0);
+        }
+        L[i] *= g;
+        R[i] *= g;
+    }
+}
+} // namespace ps

@@ -1,0 +1,963 @@
+#include "PluginEditor.h"
+
+using namespace ps;
+
+//==============================================================================
+SelectaLookAndFeel::SelectaLookAndFeel()
+{
+    setColour (juce::ResizableWindow::backgroundColourId, Col::bg);
+    setColour (juce::TextButton::buttonColourId, Col::panel);
+    setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3a2f18));
+    setColour (juce::TextButton::textColourOffId, Col::ink);
+    setColour (juce::TextButton::textColourOnId, Col::gold2);
+    setColour (juce::ComboBox::backgroundColourId, Col::panel);
+    setColour (juce::ComboBox::outlineColourId, Col::edge);
+    setColour (juce::ComboBox::textColourId, Col::ink);
+    setColour (juce::ComboBox::arrowColourId, Col::mute);
+    setColour (juce::PopupMenu::backgroundColourId, juce::Colour (0xff161616));
+    setColour (juce::PopupMenu::highlightedBackgroundColourId, juce::Colour (0xff3a2f18));
+    setColour (juce::PopupMenu::highlightedTextColourId, Col::gold2);
+    setColour (juce::PopupMenu::textColourId, Col::ink);
+    setColour (juce::PopupMenu::headerTextColourId, Col::mute);
+    setColour (juce::Label::textColourId, Col::ink);
+    setColour (juce::Slider::thumbColourId, Col::gold);
+    setColour (juce::Slider::trackColourId, Col::gold);
+    setColour (juce::Slider::backgroundColourId, Col::off);
+    setColour (juce::Slider::rotarySliderFillColourId, Col::gold);
+    setColour (juce::Slider::rotarySliderOutlineColourId, Col::off);
+    setColour (juce::Slider::textBoxTextColourId, Col::ink);
+    setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
+    setColour (juce::ToggleButton::textColourId, Col::ink);
+    setColour (juce::ToggleButton::tickColourId, Col::gold);
+    setColour (juce::ToggleButton::tickDisabledColourId, Col::mute);
+}
+
+void SelectaLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, juce::Slider& s)
+{
+    const auto b = juce::Rectangle<int> (x, y, w, h).toFloat().reduced (3);
+    const float r = juce::jmin (b.getWidth(), b.getHeight()) / 2, cx = b.getCentreX(), cy = b.getCentreY();
+    const float ang = a0 + pos * (a1 - a0);
+    juce::Path bgArc, valArc;
+    bgArc.addCentredArc (cx, cy, r - 2, r - 2, 0, a0, a1, true);
+    valArc.addCentredArc (cx, cy, r - 2, r - 2, 0, a0, ang, true);
+    g.setColour (Col::off);
+    g.strokePath (bgArc, juce::PathStrokeType (3.f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour (s.findColour (juce::Slider::rotarySliderFillColourId));
+    g.strokePath (valArc, juce::PathStrokeType (3.f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour (Col::ink);
+    g.drawLine (cx, cy, cx + (r - 6) * std::sin (ang), cy - (r - 6) * std::cos (ang), 2.f);
+}
+
+void SelectaLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour& base, bool over, bool down)
+{
+    auto r = b.getLocalBounds().toFloat().reduced (0.5f);
+    auto c = b.getToggleState() ? findColour (juce::TextButton::buttonOnColourId) : base;
+    if (down) c = c.brighter (0.1f);
+    g.setColour (c);
+    g.fillRoundedRectangle (r, 5.f);
+    g.setColour (b.getToggleState() ? juce::Colour (0xff5a4520) : (over ? juce::Colour (0xff4a4a4a) : Col::edge));
+    g.drawRoundedRectangle (r, 5.f, 1.f);
+}
+
+juce::Font SelectaLookAndFeel::getTextButtonFont (juce::TextButton&, int h)
+{
+    return juce::Font (juce::FontOptions (juce::jmin (14.f, h * 0.55f)));
+}
+
+//==============================================================================
+static float stepAlpha (const Step& s)
+{
+    return s.accent ? 1.f : (float) (0.22 + 0.74 * std::pow (s.velocity / 127.0, 1.3));
+}
+
+GridView::GridView (PullupSelectaEditor& e) : ed (e)
+{
+    for (int r = 0; r < kPads; ++r)
+    {
+        for (int k = 0; k < (int) Res::Count; ++k) res[(size_t) r].addItem (resLabel ((Res) k), k + 1);
+        res[(size_t) r].onChange = [this, r]
+        {
+            const auto nr = (Res) (res[(size_t) r].getSelectedId() - 1);
+            ed.proc.edit ([&] { if (ed.pattern().rows[(size_t) r].res != nr) ed.pattern().setResolution (r, nr); });
+            if (r == ed.selPad) ed.selStep = -1;
+            ed.refreshPanel();
+            repaint();
+        };
+        addAndMakeVisible (res[(size_t) r]);
+
+        for (auto* b : { &muteB[(size_t) r], &soloB[(size_t) r] })
+        {
+            b->setClickingTogglesState (true);
+            addAndMakeVisible (b);
+        }
+        muteB[(size_t) r].setButtonText ("M");
+        soloB[(size_t) r].setButtonText ("S");
+        muteB[(size_t) r].onClick = [this, r] { ed.proc.edit ([&] { ed.proc.sampler.params[(size_t) r].mute = muteB[(size_t) r].getToggleState(); }); };
+        soloB[(size_t) r].onClick = [this, r] { ed.proc.edit ([&] { ed.proc.sampler.params[(size_t) r].solo = soloB[(size_t) r].getToggleState(); }); };
+    }
+}
+
+void GridView::refreshControls()
+{
+    for (int r = 0; r < kPads; ++r)
+    {
+        res[(size_t) r].setSelectedId ((int) ed.pattern().rows[(size_t) r].res + 1, juce::dontSendNotification);
+        muteB[(size_t) r].setToggleState (ed.proc.sampler.params[(size_t) r].mute, juce::dontSendNotification);
+        soloB[(size_t) r].setToggleState (ed.proc.sampler.params[(size_t) r].solo, juce::dontSendNotification);
+    }
+    repaint();
+}
+
+void GridView::resized()
+{
+    for (int r = 0; r < kPads; ++r)
+    {
+        const int y = rowTop (r) + 2;
+        res[(size_t) r].setBounds (nameW, y, resW - 8, rowH - 4);
+        muteB[(size_t) r].setBounds (nameW + resW, y, 26, rowH - 4);
+        soloB[(size_t) r].setBounds (nameW + resW + 30, y, 26, rowH - 4);
+    }
+}
+
+juce::Rectangle<int> GridView::stepsArea (int r) const
+{
+    const int x = nameW + resW + msW + 8;
+    return { x, rowTop (r) + 2, getWidth() - x - 4, rowH - 4 };
+}
+
+int GridView::rowAt (int y) const
+{
+    for (int r = 0; r < kPads; ++r)
+        if (y >= rowTop (r) && y < rowTop (r) + rowH) return r;
+    return -1;
+}
+
+void GridView::paint (juce::Graphics& g)
+{
+    const auto& P = ed.pattern();
+    g.setColour (Col::mute);
+    g.setFont (juce::FontOptions (12.f));
+    g.drawText ("Bank A  \xc2\xb7  pads 1-8", 4, 0, 300, headH, juce::Justification::centredLeft);
+    g.drawText ("Bank B  \xc2\xb7  pads 9-16", 4, rowTop (8) - headH, 300, headH, juce::Justification::centredLeft);
+
+    for (int r = 0; r < kPads; ++r)
+    {
+        const auto& pp = ed.proc.sampler.params[(size_t) r];
+        const auto fam = Col::family (pp.family);
+        const int y = rowTop (r);
+        if (r == ed.selPad)
+        {
+            g.setColour (Col::panel);
+            g.fillRoundedRectangle (0, (float) y, (float) getWidth(), (float) rowH, 5.f);
+        }
+        g.setColour (fam);
+        g.fillRoundedRectangle (6, y + rowH / 2.f - 5, 10, 10, 3);
+        g.setColour (r == ed.selPad ? Col::gold2 : Col::ink);
+        g.setFont (juce::FontOptions (14.f, r == ed.selPad ? juce::Font::bold : juce::Font::plain));
+        g.drawText (juce::String (pp.name), 24, y, nameW - 28, rowH, juce::Justification::centredLeft, true);
+
+        const auto& row = P.rows[(size_t) r];
+        const int rt = resTicks (row.res), per = kTicksBar / rt, i0 = ed.page * per, cnt = P.stepCount (r);
+        const auto area = stepsArea (r);
+        const int quarterGap = 5, gap = 3;
+        const int beats = 4;
+        const float cellW = (area.getWidth() - (beats - 1) * quarterGap - (per - 1) * gap) / (float) per;
+        const int ph = ed.proc.sequencer.playhead[(size_t) r].load();
+        float x = (float) area.getX();
+        for (int k = 0; k < per; ++k)
+        {
+            if (k > 0 && (k * rt) % kPPQ == 0) x += quarterGap;
+            const int idx = i0 + k;
+            juce::Rectangle<float> cell (x, (float) area.getY(), cellW, (float) area.getHeight());
+            x += cellW + gap;
+            const bool disabled = idx >= cnt;
+            auto it = row.steps.find (idx);
+            const Step* st = it != row.steps.end() ? &it->second : nullptr;
+            juce::Colour c = st ? fam.withAlpha (stepAlpha (*st)) : Col::off;
+            if (disabled) c = Col::off.withAlpha (0.25f);
+            if (idx == ph && ! disabled) c = st ? c.brighter (0.45f) : juce::Colour (0xff3e3e3e);
+            g.setColour (c);
+            g.fillRoundedRectangle (cell, 3.5f);
+            if (st && st->accent)
+            {
+                g.setColour (juce::Colours::white.withAlpha (0.4f));
+                g.fillRect (cell.removeFromBottom (3).reduced (2, 0));
+            }
+            if (idx == ph && ! disabled)
+            {
+                g.setColour (Col::ink.withAlpha (0.6f));
+                g.drawRoundedRectangle (cell.reduced (0.75f), 3.5f, 1.5f);
+            }
+            if (r == ed.selPad && idx == ed.selStep)
+            {
+                g.setColour (Col::ink);
+                g.drawRoundedRectangle (cell.expanded (1.5f), 4.f, 1.5f);
+            }
+            if (st)
+            {
+                g.setColour (Col::bg);
+                if (st->hasDetail()) g.fillEllipse (cell.getCentreX() - 2.5f, cell.getCentreY() - 2.5f, 5, 5);
+                if (st->ratchet > 1)
+                {
+                    g.setFont (juce::FontOptions (10.f, juce::Font::bold));
+                    g.drawText (juce::String::fromUTF8 ("\xc3\x97") + juce::String (st->ratchet), cell, juce::Justification::centred);
+                }
+            }
+        }
+    }
+}
+
+void GridView::mouseDown (const juce::MouseEvent& e)
+{
+    const int r = rowAt (e.y);
+    if (r < 0) return;
+    if (e.x < nameW) { ed.selectPad (r, true); return; }
+    const auto area = stepsArea (r);
+    if (! area.contains (e.getPosition())) return;
+
+    const auto& P = ed.pattern();
+    const int rt = resTicks (P.rows[(size_t) r].res), per = kTicksBar / rt;
+    const int k = juce::jlimit (0, per - 1, (int) ((e.x - area.getX()) * per / (float) area.getWidth()));
+    const int idx = ed.page * per + k;
+    if (idx >= P.stepCount (r)) return;
+
+    if (e.mods.isPopupMenu() || e.mods.isAltDown()) ed.selectStep (r, idx);
+    else ed.toggleStep (r, idx);
+}
+
+//==============================================================================
+void WaveView::paint (juce::Graphics& g)
+{
+    auto b = getLocalBounds().toFloat();
+    g.setColour (juce::Colour (0xff141414));
+    g.fillRoundedRectangle (b, 6.f);
+    const auto set = ed.proc.sampler.samples[(size_t) ed.selPad];
+    if (! set) return;
+    const auto& p = ed.proc.sampler.params[(size_t) ed.selPad];
+    const auto& d = set->original;
+    const int W = getWidth(), H = getHeight(), n = d.frames();
+    if (n < 2 || W < 2) return;
+    const auto col = Col::family (p.family);
+    for (int x = 0; x < W; ++x)
+    {
+        const int a = (int) ((double) x / W * n), z = juce::jmin (n, (int) ((double) (x + 1) / W * n));
+        float mx = 0;
+        for (int i = a; i < z; ++i) mx = juce::jmax (mx, std::abs (d.left[(size_t) i]));
+        const float fx = (float) x / W;
+        g.setColour (p.sliceOn || (fx >= p.start && fx <= p.end) ? col : juce::Colour (0xff3a3a3a));
+        const float h = juce::jmax (1.f, mx * H * 0.46f);
+        g.fillRect ((float) x, H / 2.f - h, 1.f, h * 2);
+    }
+    if (p.sliceOn)
+    {
+        const auto pts = slicePoints (p, *set);
+        g.setFont (juce::FontOptions (10.f));
+        for (size_t i = 0; i < pts.size(); ++i)
+        {
+            const float x = (float) pts[i] * W;
+            g.setColour (Col::mute);
+            g.fillRect (x, 0.f, 1.f, (float) H);
+            if (pts.size() <= 32) { g.setColour (Col::ink); g.drawText (juce::String ((int) i + 1), (int) x + 3, 2, 20, 12, juce::Justification::left); }
+        }
+    }
+    else
+    {
+        g.setColour (Col::ink);
+        g.fillRect (p.start * W, 0.f, 1.5f, (float) H);
+        g.fillRect (p.end * W - 1.5f, 0.f, 1.5f, (float) H);
+    }
+}
+
+//==============================================================================
+PullupSelectaEditor::PullupSelectaEditor (PullupSelectaProcessor& p) : AudioProcessorEditor (p), proc (p)
+{
+    setLookAndFeel (&lnf);
+    buildTopBar();
+    addAndMakeVisible (grid);
+    addAndMakeVisible (wave);
+    buildPanel();
+
+    proc.onStateRestored = [this] { refreshAll(); };
+
+    setResizable (true, true);
+    setResizeLimits (1100, 760, 2000, 1400);
+    setSize (1240, 820);
+    refreshAll();
+    startTimerHz (30);
+}
+
+PullupSelectaEditor::~PullupSelectaEditor()
+{
+    proc.onStateRestored = nullptr;
+    setLookAndFeel (nullptr);
+}
+
+void PullupSelectaEditor::buildTopBar()
+{
+    playB.setColour (juce::TextButton::buttonColourId, Col::gold);
+    playB.setColour (juce::TextButton::textColourOffId, Col::bg);
+    playB.onClick = [this]
+    {
+        proc.internalPlaying = ! proc.internalPlaying.load();
+        if (! proc.internalPlaying) selStep = selStep; // keep selection
+    };
+    addAndMakeVisible (playB);
+
+    auto setupBar = [this] (juce::Slider& s, juce::Label& l, const juce::String& name)
+    {
+        s.setSliderStyle (juce::Slider::LinearBar);
+        s.setTextBoxStyle (juce::Slider::TextBoxRight, false, 0, 0);
+        s.setColour (juce::Slider::trackColourId, Col::gold.withAlpha (0.55f));
+        l.setText (name, juce::dontSendNotification);
+        l.setColour (juce::Label::textColourId, Col::mute);
+        l.setJustificationType (juce::Justification::centredRight);
+        addAndMakeVisible (s);
+        addAndMakeVisible (l);
+    };
+    setupBar (bpm, bpmL, "BPM");
+    bpm.setRange (60, 200, 1);
+    bpm.setValue (proc.internalBpm.load(), juce::dontSendNotification);
+    bpm.onValueChange = [this] { proc.internalBpm = bpm.getValue(); };
+    setupBar (grooveAmt, grooveAmtL, "Amount");
+    setupBar (humanize, humanizeL, "Humanize");
+    setupBar (skip, skipL, "Skip");
+    setupBar (master, masterL, "Master");
+    grooveAmt.setTextValueSuffix ("%");
+    humanize.setTextValueSuffix ("%");
+    grooveAmtA = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.params, "grooveAmount", grooveAmt);
+    humanizeA = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.params, "humanize", humanize);
+    skipA = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.params, "skip", skip);
+    masterA = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.params, "master", master);
+    skip.textFromValueFunction = [] (double v) { return juce::String (v < 33 ? "4x4" : v < 50 ? "drop beat 4" : v < 66 ? "skipping" : "2-step"); };
+    skip.updateText();
+
+    hostL.setColour (juce::Label::textColourId, Col::mute);
+    hostL.setFont (juce::FontOptions (12.f));
+    addAndMakeVisible (hostL);
+
+    for (int i = 0; i < kSlots; ++i)
+    {
+        auto& b = slots[(size_t) i];
+        b.setButtonText (juce::String (i + 1));
+        b.onClick = [this, i]
+        {
+            const bool running = proc.sequencer.running.load();
+            proc.edit ([&] { proc.sequencer.selectSlot (i, ! running); });
+            if (! running) { selStep = -1; page = 0; refreshAll(); }
+        };
+        addAndMakeVisible (b);
+    }
+    for (int i = 0; i < 4; ++i)
+    {
+        auto& b = pages[(size_t) i];
+        b.setButtonText ("P" + juce::String (i + 1));
+        b.onClick = [this, i] { page = i; grid.repaint(); refreshAll(); };
+        addChildComponent (b);
+    }
+
+    for (int n : { 4, 8, 12, 16, 24, 32, 48, 64 }) lengthBox.addItem (juce::String (n) + " steps", n);
+    lengthBox.onChange = [this]
+    {
+        const int n = lengthBox.getSelectedId();
+        if (n > 0) proc.edit ([&] { pattern().length16 = n; });
+        page = 0;
+        refreshAll();
+    };
+    addAndMakeVisible (lengthBox);
+
+    grooveBox.addItemList (proc.params.getParameter ("groove")->getAllValueStrings(), 1);
+    grooveA = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (proc.params, "groove", grooveBox);
+    addAndMakeVisible (grooveBox);
+
+    reseedB.onClick = [this] { proc.humanizeSeed = proc.humanizeSeed.load() * 16807u + 11u; showMessage ("New humanize seed"); };
+    addAndMakeVisible (reseedB);
+
+    fillB.onStateChange = [this]
+    {
+        if (auto* f = proc.params.getParameter ("fill"))
+        {
+            const bool down = fillB.isDown();
+            if ((f->getValue() > 0.5f) != down) f->setValueNotifyingHost (down ? 1.f : 0.f);
+        }
+    };
+    fillB.setTooltip ("Hold for a snare-roll fill into the next bar. Patterns with their own Fill steps play those instead. MIDI C4 also holds Fill.");
+    addAndMakeVisible (fillB);
+
+    // Presets, grouped by family
+    {
+        int item = 1;
+        for (auto& fam : presetFamilies())
+        {
+            presetBox.addSectionHeading (fam);
+            for (size_t i = 0; i < presets().size(); ++i)
+                if (fam == presets()[i].def.family)
+                {
+                    const auto& pr = presets()[i];
+                    presetBox.addItem (juce::String (pr.def.name) + "   " + juce::String (pr.def.bpm) + " BPM \xc2\xb7 D" + juce::String (pr.density), (int) i + 1);
+                    ++item;
+                }
+        }
+        presetBox.setTextWhenNothingSelected ("Preset: none");
+        presetBox.onChange = [this] { loadPresetFromCombo(); };
+        addAndMakeVisible (presetBox);
+        prevPreset.onClick = [this] { stepPreset (-1); };
+        nextPreset.onClick = [this] { stepPreset (1); };
+        prevPreset.setTooltip ("Previous preset");
+        nextPreset.setTooltip ("Next preset");
+        addAndMakeVisible (prevPreset);
+        addAndMakeVisible (nextPreset);
+        feelT.setToggleState (true, juce::dontSendNotification);
+        addAndMakeVisible (feelT);
+    }
+    compA = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.params, "busComp", compT);
+    addAndMakeVisible (compT);
+}
+
+void PullupSelectaEditor::loadPresetFromCombo()
+{
+    const int id = presetBox.getSelectedId();
+    if (id <= 0 || refreshing) return;
+    proc.loadPreset (id - 1, feelT.getToggleState());
+    if (feelT.getToggleState()) bpm.setValue (proc.internalBpm.load(), juce::dontSendNotification);
+    selStep = -1;
+    page = 0;
+    refreshAll();
+    const auto& pr = presets()[(size_t) id - 1].def;
+    showMessage (juce::String (pr.name) + "  \xc2\xb7  " + pr.origin + "  \xc2\xb7  " + pr.description);
+}
+
+void PullupSelectaEditor::stepPreset (int d)
+{
+    const int n = (int) presets().size(), cur = pattern().preset;
+    const int next = cur < 0 ? (d > 0 ? 0 : n - 1) : (cur + d + n) % n;
+    presetBox.setSelectedId (next + 1, juce::sendNotificationSync);
+}
+
+void PullupSelectaEditor::updatePresetCombo()
+{
+    refreshing = true;
+    const int p = pattern().preset;
+    if (p >= 0) presetBox.setSelectedId (p + 1, juce::dontSendNotification);
+    else presetBox.setSelectedId (0, juce::dontSendNotification);
+    refreshing = false;
+    const auto tip = p >= 0 ? juce::String (presets()[(size_t) p].def.origin) + " \xc2\xb7 " + presets()[(size_t) p].def.description : juce::String ("Browse presets");
+    presetBox.setTooltip (tip);
+}
+
+PullupSelectaEditor::Knob* PullupSelectaEditor::addKnob (std::vector<std::unique_ptr<Knob>>& group, const juce::String& name, double lo, double hi, double step, double mid)
+{
+    auto k = std::make_unique<Knob>();
+    k->s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    k->s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 70, 16);
+    k->s.setRange (lo, hi, step);
+    if (mid > lo && mid < hi) k->s.setSkewFactorFromMidPoint (mid);
+    k->l.setText (name, juce::dontSendNotification);
+    k->l.setJustificationType (juce::Justification::centred);
+    k->l.setColour (juce::Label::textColourId, Col::mute);
+    k->l.setFont (juce::FontOptions (12.f));
+    addChildComponent (k->s);
+    addChildComponent (k->l);
+    group.push_back (std::move (k));
+    return group.back().get();
+}
+
+void PullupSelectaEditor::buildPanel()
+{
+    const char* names[] { "Pad", "Step", "Mix" };
+    for (int i = 0; i < 3; ++i)
+    {
+        tabs[(size_t) i].setButtonText (names[i]);
+        tabs[(size_t) i].onClick = [this, i] { setTab (i); };
+        addAndMakeVisible (tabs[(size_t) i]);
+    }
+    panelTitle.setColour (juce::Label::textColourId, Col::gold2);
+    panelTitle.setFont (juce::FontOptions (15.f, juce::Font::bold));
+    addAndMakeVisible (panelTitle);
+    message.setColour (juce::Label::textColourId, Col::gold2);
+    message.setFont (juce::FontOptions (13.f));
+    addAndMakeVisible (message);
+    lockInfo.setColour (juce::Label::textColourId, Col::mute);
+    lockInfo.setFont (juce::FontOptions (12.f));
+    addChildComponent (lockInfo);
+
+    // Pad tab: knobs write to the pad, or lock to the selected step when one is selected.
+    struct PadKnobDef { const char* name; double lo, hi, step, mid; int lock; };
+    const PadKnobDef defs[] {
+        { "Tune", -24, 24, 0.1, 0, (int) LockParam::Tune },       { "Start", 0, 0.99, 0.001, 0, (int) LockParam::Start },
+        { "End", 0.01, 1, 0.001, 0, -1 },                         { "Attack", 0, 200, 1, 20, -1 },
+        { "Decay", 10, 4000, 1, 500, (int) LockParam::Decay },    { "Cutoff", 40, 20000, 1, 1000, (int) LockParam::Cutoff },
+        { "Resonance", 0.1, 18, 0.1, 2, (int) LockParam::Resonance }, { "Drive", 0, 1, 0.01, 0, (int) LockParam::Drive },
+    };
+    for (int i = 0; i < 8; ++i)
+    {
+        auto* k = addKnob (padKnobs, defs[i].name, defs[i].lo, defs[i].hi, defs[i].step, defs[i].mid);
+        const int lock = defs[i].lock;
+        k->s.onValueChange = [this, i, k, lock]
+        {
+            if (refreshing) return;
+            const float v = (float) k->s.getValue();
+            proc.edit ([&]
+            {
+                auto& row = pattern().rows[(size_t) selPad];
+                auto it = selStep >= 0 ? row.steps.find (selStep) : row.steps.end();
+                if (lock >= 0 && it != row.steps.end()) { it->second.setLock ((LockParam) lock, v); return; }
+                auto& p = proc.sampler.params[(size_t) selPad];
+                float* fields[] { &p.tune, &p.start, &p.end, &p.attackMs, &p.decayMs, &p.cutoff, &p.resonance, &p.drive };
+                *fields[i] = v;
+            });
+            if (lock >= 0 && selStep >= 0) { k->l.setColour (juce::Label::textColourId, Col::gold2); grid.repaint(); }
+            if (i <= 2) wave.repaint();
+        };
+    }
+    for (auto* c : std::initializer_list<juce::ComboBox*> { &filterBox, &vintageBox, &modeBox, &slicesBox, &condBox, &sliceSelBox, &chokeBox, &familyBox })
+        addChildComponent (c);
+    filterBox.addItemList ({ "Low-pass", "High-pass", "Band-pass" }, 1);
+    filterBox.onChange = [this]
+    {
+        if (refreshing) return;
+        const auto ft = (FilterType) (filterBox.getSelectedId() - 1);
+        proc.edit ([&] { auto& p = proc.sampler.params[(size_t) selPad]; p.filter = ft; p.cutoff = ft == FilterType::LowPass ? 20000.f : ft == FilterType::HighPass ? 40.f : 1000.f; });
+        refreshPanel();
+    };
+    vintageBox.addItemList ({ "Vintage: off", "MPC60 style", "SP-1200 style", "S950 style" }, 1);
+    vintageBox.onChange = [this] { if (! refreshing) proc.setVintage (selPad, (Vintage) (vintageBox.getSelectedId() - 1)); };
+    modeBox.addItemList ({ "One-shot", "Gated" }, 1);
+    modeBox.onChange = [this] { if (! refreshing) proc.edit ([&] { proc.sampler.params[(size_t) selPad].gated = modeBox.getSelectedId() == 2; }); };
+    slicesBox.addItem ("4 slices", 4); slicesBox.addItem ("8 slices", 8); slicesBox.addItem ("16 slices", 16); slicesBox.addItem ("32 slices", 32); slicesBox.addItem ("Auto slices", 100);
+    slicesBox.onChange = [this]
+    {
+        if (refreshing) return;
+        const int id = slicesBox.getSelectedId();
+        proc.edit ([&] { proc.sampler.params[(size_t) selPad].sliceCount = id == 100 ? 0 : id; });
+        wave.repaint();
+    };
+    for (auto* t : { &reverseT, &sliceT, &accentT, &grooveT }) addChildComponent (t);
+    reverseT.onClick = [this] { if (! refreshing) proc.edit ([&] { proc.sampler.params[(size_t) selPad].reverse = reverseT.getToggleState(); }); };
+    sliceT.onClick = [this] { if (! refreshing) proc.edit ([&] { proc.sampler.params[(size_t) selPad].sliceOn = sliceT.getToggleState(); }); wave.repaint(); };
+    for (auto* b : { &loadB, &resetB, &clearLocksB, &deleteB }) addChildComponent (b);
+    loadB.onClick = [this]
+    {
+        chooser = std::make_unique<juce::FileChooser> ("Load a sample onto " + juce::String (proc.sampler.params[(size_t) selPad].name), juce::File(),
+                                                       proc.formats.getWildcardForAllFormats());
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this] (const juce::FileChooser& fc)
+        {
+            const auto f = fc.getResult();
+            if (! f.existsAsFile()) return;
+            const auto msg = proc.loadSampleFile (selPad, f);
+            refreshAll();
+            showMessage (msg.isEmpty() ? "Loaded " + f.getFileName() + " onto pad " + juce::String (selPad + 1) : msg);
+        });
+    };
+    resetB.onClick = [this] { proc.restorePlaceholder (selPad); refreshAll(); };
+
+    // Step tab
+    struct StepKnobDef { const char* name; double lo, hi; };
+    const StepKnobDef sdefs[] { { "Velocity", 1, 127 }, { "Probability", 0, 100 }, { "Ratchet", 1, 8 }, { "Pitch", -24, 24 }, { "Gate", 1, 100 }, { "Nudge ms", -30, 30 } };
+    for (int i = 0; i < 6; ++i)
+    {
+        auto* k = addKnob (stepKnobs, sdefs[i].name, sdefs[i].lo, sdefs[i].hi, 1);
+        k->s.onValueChange = [this, i, k]
+        {
+            if (refreshing) return;
+            const int v = (int) k->s.getValue();
+            proc.edit ([&]
+            {
+                auto& row = pattern().rows[(size_t) selPad];
+                auto it = row.steps.find (selStep);
+                if (it == row.steps.end()) return;
+                int* f[] { &it->second.velocity, &it->second.probability, &it->second.ratchet, &it->second.pitch, &it->second.gate, &it->second.nudgeMs };
+                *f[i] = v;
+            });
+            grid.repaint();
+        };
+    }
+    condBox.addItem ("Always", 1);
+    const std::pair<int, int> ab[] { { 1, 2 }, { 2, 2 }, { 1, 4 }, { 2, 4 }, { 3, 4 }, { 4, 4 }, { 1, 8 }, { 8, 8 } };
+    for (int i = 0; i < 8; ++i) condBox.addItem (juce::String (ab[i].first) + ":" + juce::String (ab[i].second), 10 + i);
+    condBox.addItem ("Fill", 2); condBox.addItem ("Not fill", 3); condBox.addItem ("First", 4); condBox.addItem ("Not first", 5);
+    condBox.onChange = [this, ab]
+    {
+        if (refreshing) return;
+        const int id = condBox.getSelectedId();
+        proc.edit ([&]
+        {
+            auto& row = pattern().rows[(size_t) selPad];
+            auto it = row.steps.find (selStep);
+            if (it == row.steps.end()) return;
+            auto& c = it->second.cond;
+            if (id >= 10) { c.type = CondType::AofB; c.a = ab[id - 10].first; c.b = ab[id - 10].second; }
+            else c.type = (CondType) (id == 1 ? 0 : id);
+        });
+        grid.repaint();
+    };
+    sliceSelBox.onChange = [this]
+    {
+        if (refreshing) return;
+        const int id = sliceSelBox.getSelectedId();
+        proc.edit ([&] { auto& row = pattern().rows[(size_t) selPad]; if (auto it = row.steps.find (selStep); it != row.steps.end()) it->second.slice = id <= 1 ? -1 : id - 2; });
+        grid.repaint();
+        wave.repaint();
+    };
+    accentT.onClick = [this]
+    {
+        if (refreshing) return;
+        proc.edit ([&] { auto& row = pattern().rows[(size_t) selPad]; if (auto it = row.steps.find (selStep); it != row.steps.end()) it->second.accent = accentT.getToggleState(); });
+        grid.repaint();
+    };
+    clearLocksB.onClick = [this]
+    {
+        proc.edit ([&] { auto& row = pattern().rows[(size_t) selPad]; if (auto it = row.steps.find (selStep); it != row.steps.end()) it->second.clearLocks(); });
+        refreshPanel();
+        grid.repaint();
+    };
+    deleteB.onClick = [this]
+    {
+        proc.edit ([&] { pattern().rows[(size_t) selPad].steps.erase (selStep); });
+        selStep = -1;
+        refreshPanel();
+        grid.repaint();
+    };
+
+    // Mix tab
+    addKnob (mixKnobs, "Level", 0, 1, 0.01);
+    addKnob (mixKnobs, "Pan", -1, 1, 0.01);
+    addKnob (mixKnobs, "Accent boost", 0, 0.6, 0.01);
+    addKnob (mixKnobs, "Row loop", 0, 64, 1);
+    for (int i = 0; i < 4; ++i)
+    {
+        auto* k = mixKnobs[(size_t) i].get();
+        k->s.onValueChange = [this, i, k]
+        {
+            if (refreshing) return;
+            const float v = (float) k->s.getValue();
+            proc.edit ([&]
+            {
+                auto& p = proc.sampler.params[(size_t) selPad];
+                if (i == 0) p.level = v; else if (i == 1) p.pan = v; else if (i == 2) p.accent = v;
+                else pattern().rows[(size_t) selPad].loopLength = (int) v;
+            });
+            if (i == 3) grid.repaint();
+        };
+    }
+    mixKnobs[3]->s.textFromValueFunction = [] (double v) { return v < 1 ? juce::String ("Pattern") : juce::String ((int) v) + " steps"; };
+    chokeBox.addItem ("Choke: off", 1);
+    for (int i = 1; i <= 4; ++i) chokeBox.addItem ("Choke group " + juce::String (i), i + 1);
+    chokeBox.onChange = [this] { if (! refreshing) proc.edit ([&] { proc.sampler.params[(size_t) selPad].choke = chokeBox.getSelectedId() - 1; }); };
+    familyBox.addItemList ({ "Drums", "Hats and perc", "Vocal and melodic", "Bass and FX" }, 1);
+    familyBox.onChange = [this] { if (! refreshing) proc.edit ([&] { proc.sampler.params[(size_t) selPad].family = familyBox.getSelectedId() - 1; }); grid.repaint(); wave.repaint(); };
+    grooveT.onClick = [this] { if (! refreshing) proc.edit ([&] { proc.sampler.params[(size_t) selPad].followGroove = grooveT.getToggleState(); }); };
+
+    setTab (0);
+}
+
+void PullupSelectaEditor::setTab (int t)
+{
+    tab = t;
+    for (int i = 0; i < 3; ++i) tabs[(size_t) i].setToggleState (i == t, juce::dontSendNotification);
+    for (auto& k : padKnobs) { k->s.setVisible (t == 0); k->l.setVisible (t == 0); }
+    for (auto& k : stepKnobs) { k->s.setVisible (t == 1 && selStep >= 0); k->l.setVisible (t == 1 && selStep >= 0); }
+    for (auto& k : mixKnobs) { k->s.setVisible (t == 2); k->l.setVisible (t == 2); }
+    for (auto* c : std::initializer_list<juce::Component*> { &filterBox, &vintageBox, &modeBox, &slicesBox, &reverseT, &sliceT, &loadB, &resetB, &wave })
+        c->setVisible (t == 0);
+    for (auto* c : std::initializer_list<juce::Component*> { &condBox, &sliceSelBox, &accentT, &clearLocksB, &deleteB })
+        c->setVisible (t == 1 && selStep >= 0);
+    lockInfo.setVisible (t == 1);
+    for (auto* c : std::initializer_list<juce::Component*> { &chokeBox, &familyBox, &grooveT }) c->setVisible (t == 2);
+    resized();
+    refreshPanel();
+}
+
+void PullupSelectaEditor::selectPad (int pad, bool hear)
+{
+    selPad = pad;
+    selStep = -1;
+    if (hear) proc.audition (pad);
+    if (tab == 1) setTab (0); else refreshPanel();
+    grid.repaint();
+}
+
+void PullupSelectaEditor::selectStep (int pad, int idx)
+{
+    proc.edit ([&] { auto& row = pattern().rows[(size_t) pad]; if (! row.steps.count (idx)) row.steps[idx] = Step {}; });
+    selPad = pad;
+    selStep = idx;
+    setTab (1);
+    grid.repaint();
+}
+
+void PullupSelectaEditor::toggleStep (int pad, int idx)
+{
+    proc.edit ([&]
+    {
+        auto& row = pattern().rows[(size_t) pad];
+        if (row.steps.count (idx)) row.steps.erase (idx);
+        else row.steps[idx] = Step {};
+    });
+    if (pad == selPad && idx == selStep && ! pattern().rows[(size_t) pad].steps.count (idx)) { selStep = -1; refreshPanel(); }
+    grid.repaint();
+}
+
+void PullupSelectaEditor::refreshAll()
+{
+    lengthBox.setSelectedId (pattern().length16, juce::dontSendNotification);
+    grid.refreshControls();
+    updatePresetCombo();
+    bpm.setValue (proc.internalBpm.load(), juce::dontSendNotification);
+    resized();
+    refreshPanel();
+    repaint();
+}
+
+void PullupSelectaEditor::refreshPanel()
+{
+    refreshing = true;
+    const auto& p = proc.sampler.params[(size_t) selPad];
+    const auto& row = pattern().rows[(size_t) selPad];
+    auto it = selStep >= 0 ? row.steps.find (selStep) : row.steps.end();
+    const Step* st = it != row.steps.end() ? &it->second : nullptr;
+    if (! st) selStep = -1;
+
+    panelTitle.setText (juce::String (p.name) + (st ? "  \xc2\xb7  step " + juce::String (selStep + 1) + " selected: lockable knobs change this step only" : "  \xc2\xb7  whole pad"),
+                        juce::dontSendNotification);
+
+    const float vals[] { p.tune, p.start, p.end, p.attackMs, p.decayMs, p.cutoff, p.resonance, p.drive };
+    const int lockOf[] { (int) LockParam::Tune, (int) LockParam::Start, -1, -1, (int) LockParam::Decay, (int) LockParam::Cutoff, (int) LockParam::Resonance, (int) LockParam::Drive };
+    for (int i = 0; i < 8; ++i)
+    {
+        const bool locked = st && lockOf[i] >= 0 && st->hasLock ((LockParam) lockOf[i]);
+        padKnobs[(size_t) i]->s.setValue (locked ? st->locks[(size_t) lockOf[i]] : vals[i], juce::dontSendNotification);
+        padKnobs[(size_t) i]->l.setColour (juce::Label::textColourId, locked ? Col::gold2 : Col::mute);
+    }
+    filterBox.setSelectedId ((int) p.filter + 1, juce::dontSendNotification);
+    vintageBox.setSelectedId ((int) p.vintage + 1, juce::dontSendNotification);
+    modeBox.setSelectedId (p.gated ? 2 : 1, juce::dontSendNotification);
+    slicesBox.setSelectedId (p.sliceCount <= 0 ? 100 : p.sliceCount, juce::dontSendNotification);
+    reverseT.setToggleState (p.reverse, juce::dontSendNotification);
+    sliceT.setToggleState (p.sliceOn, juce::dontSendNotification);
+
+    if (st)
+    {
+        const int sv[] { st->velocity, st->probability, st->ratchet, st->pitch, st->gate, st->nudgeMs };
+        for (int i = 0; i < 6; ++i) stepKnobs[(size_t) i]->s.setValue (sv[i], juce::dontSendNotification);
+        accentT.setToggleState (st->accent, juce::dontSendNotification);
+        int cid = 1;
+        if (st->cond.type == CondType::AofB)
+        {
+            const std::pair<int, int> ab[] { { 1, 2 }, { 2, 2 }, { 1, 4 }, { 2, 4 }, { 3, 4 }, { 4, 4 }, { 1, 8 }, { 8, 8 } };
+            for (int i = 0; i < 8; ++i) if (ab[i].first == st->cond.a && ab[i].second == st->cond.b) cid = 10 + i;
+        }
+        else if (st->cond.type != CondType::Always) cid = (int) st->cond.type;
+        condBox.setSelectedId (cid, juce::dontSendNotification);
+
+        sliceSelBox.clear (juce::dontSendNotification);
+        sliceSelBox.addItem ("Slice: step order", 1);
+        if (p.sliceOn && proc.sampler.samples[(size_t) selPad])
+        {
+            const auto n = slicePoints (p, *proc.sampler.samples[(size_t) selPad]).size();
+            for (size_t i = 0; i < n; ++i) sliceSelBox.addItem ("Slice " + juce::String ((int) i + 1), (int) i + 2);
+        }
+        sliceSelBox.setSelectedId (st->slice < 0 ? 1 : st->slice + 2, juce::dontSendNotification);
+
+        juce::StringArray locked;
+        const char* ln[] { "Tune", "Start", "Decay", "Cutoff", "Resonance", "Drive" };
+        for (int i = 0; i < (int) LockParam::Count; ++i) if (st->hasLock ((LockParam) i)) locked.add (ln[i]);
+        lockInfo.setText (locked.isEmpty() ? "No locks. Turn a lockable knob on the Pad tab (Tune, Start, Decay, Cutoff, Resonance, Drive) to lock it to this step."
+                                           : "Locked on this step: " + locked.joinIntoString (", "), juce::dontSendNotification);
+    }
+    else lockInfo.setText ("Right-click or Alt-click a step in the grid to edit it.", juce::dontSendNotification);
+
+    const float mv[] { p.level, p.pan, p.accent, (float) row.loopLength };
+    for (int i = 0; i < 4; ++i) mixKnobs[(size_t) i]->s.setValue (mv[i], juce::dontSendNotification);
+    chokeBox.setSelectedId (p.choke + 1, juce::dontSendNotification);
+    familyBox.setSelectedId (p.family + 1, juce::dontSendNotification);
+    grooveT.setToggleState (p.followGroove, juce::dontSendNotification);
+
+    // Step controls only show when a step is selected
+    for (auto& k : stepKnobs) { k->s.setVisible (tab == 1 && st); k->l.setVisible (tab == 1 && st); }
+    for (auto* c : std::initializer_list<juce::Component*> { &condBox, &sliceSelBox, &accentT, &clearLocksB, &deleteB }) c->setVisible (tab == 1 && st);
+    refreshing = false;
+    wave.repaint();
+}
+
+void PullupSelectaEditor::showMessage (const juce::String& m)
+{
+    message.setText (m, juce::dontSendNotification);
+    messageTicks = 30 * 5;
+}
+
+void PullupSelectaEditor::filesDropped (const juce::StringArray& files, int x, int y)
+{
+    juce::ignoreUnused (x);
+    const int r = grid.rowAt (y - grid.getY());
+    const int pad = r >= 0 ? r : selPad;
+    if (files.isEmpty()) return;
+    const auto msg = proc.loadSampleFile (pad, juce::File (files[0]));
+    selPad = pad;
+    selStep = -1;
+    refreshAll();
+    showMessage (msg.isEmpty() ? "Loaded " + juce::File (files[0]).getFileName() + " onto pad " + juce::String (pad + 1) : msg);
+}
+
+void PullupSelectaEditor::timerCallback()
+{
+    const bool host = proc.hostIsPlaying.load();
+    const bool playing = host || proc.internalPlaying.load();
+    playB.setButtonText (proc.internalPlaying.load() ? "Stop" : "Play");
+    hostL.setText (host ? "Synced to host" : (proc.internalPlaying.load() ? "Internal clock" : "Stopped"), juce::dontSendNotification);
+
+    const int cur = proc.sequencer.currentSlot(), q = proc.sequencer.queuedSlot();
+    static int blink = 0;
+    blink = (blink + 1) % 30;
+    for (int i = 0; i < kSlots; ++i)
+    {
+        auto& b = slots[(size_t) i];
+        const bool on = i == cur || (i == q && blink < 15);
+        b.setToggleState (on, juce::dontSendNotification);
+        b.setColour (juce::TextButton::textColourOffId, proc.patterns[(size_t) i].empty() ? Col::ink : Col::gold2);
+    }
+    static int lastSlot = -1;
+    if (cur != lastSlot) { lastSlot = cur; page = 0; selStep = -1; refreshAll(); }
+
+    if (messageTicks > 0 && --messageTicks == 0) message.setText ({}, juce::dontSendNotification);
+    if (playing) grid.repaint();
+}
+
+void PullupSelectaEditor::paint (juce::Graphics& g)
+{
+    g.fillAll (Col::bg);
+    g.setColour (juce::Colour (0xff0d0d0d));
+    g.fillRect (0, 0, getWidth(), 92);
+    g.setColour (juce::Colour (0xff222222));
+    g.drawHorizontalLine (92, 0, (float) getWidth());
+
+    // Logo: the pad-wave mark, original colours
+    const int xs[] { 0, 10, 20, 34, 44, 54, 68, 78, 88 };
+    const char* left[] { "...", "..#", ".##", "###", ".##", "..#", "..." };
+    const char* mid[] { ".#.", ".##", "###", "###", "###", ".##", ".#." };
+    const char* right[] { "...", ".#.", "##.", "###", "##.", ".#.", "..." };
+    const float sc = 0.42f, ox = 16, oy = 12;
+    auto draw = [&] (int c0, int y0, const char* const* rows, juce::Colour on)
+    {
+        for (int ry = 0; ry < 7; ++ry)
+            for (int cx = 0; cx < 3; ++cx)
+            {
+                g.setColour (rows[ry][cx] == '#' ? on : juce::Colour (0xff26262b));
+                g.fillRoundedRectangle (ox + xs[c0 + cx] * sc, oy + (y0 + ry) * 10 * sc, 8 * sc, 8 * sc, 1.7f * sc);
+            }
+    };
+    draw (0, 1, left, juce::Colour (0xfff4f4f0));
+    draw (3, 0, mid, juce::Colour (0xffc6ff3d));
+    draw (6, 1, right, juce::Colour (0xfff4f4f0));
+    g.setColour (Col::ink);
+    g.setFont (juce::FontOptions (19.f, juce::Font::bold));
+    g.drawText ("Pullup Selecta", 62, 8, 200, 22, juce::Justification::centredLeft);
+
+    g.setColour (Col::panel);
+    g.fillRoundedRectangle (grid.getRight() > 0 ? 12.f : 12.f, (float) tabs[0].getY() - 8, (float) getWidth() - 24, (float) getHeight() - tabs[0].getY() + 2, 10.f);
+}
+
+void PullupSelectaEditor::resized()
+{
+    const int W = getWidth();
+    // Row 1: transport and patterns
+    playB.setBounds (230, 8, 80, 30);
+    bpmL.setBounds (316, 8, 36, 30);
+    bpm.setBounds (354, 10, 70, 26);
+    hostL.setBounds (62, 32, 160, 16);
+    int x = 440;
+    for (auto& b : slots) { b.setBounds (x, 8, 32, 30); x += 36; }
+    lengthBox.setBounds (x + 8, 8, 110, 30);
+    x += 126;
+    const int nPages = (pattern().length16 + 15) / 16;
+    for (int i = 0; i < 4; ++i)
+    {
+        pages[(size_t) i].setVisible (nPages > 1 && i < nPages);
+        pages[(size_t) i].setToggleState (i == page, juce::dontSendNotification);
+        pages[(size_t) i].setBounds (x + i * 40, 8, 36, 30);
+    }
+    prevPreset.setBounds (W - 400, 8, 30, 30);
+    presetBox.setBounds (W - 366, 8, 300, 30);
+    nextPreset.setBounds (W - 62, 8, 30, 30);
+
+    // Row 2: feel and output
+    grooveBox.setBounds (16, 52, 150, 30);
+    grooveAmtL.setBounds (170, 52, 56, 30);  grooveAmt.setBounds (228, 56, 90, 22);
+    humanizeL.setBounds (322, 52, 66, 30);   humanize.setBounds (390, 56, 90, 22);
+    reseedB.setBounds (486, 52, 64, 30);
+    skipL.setBounds (554, 52, 34, 30);       skip.setBounds (590, 56, 110, 22);
+    fillB.setBounds (708, 52, 56, 30);
+    feelT.setBounds (772, 52, 160, 30);
+    compT.setBounds (W - 300, 52, 96, 30);
+    masterL.setBounds (W - 204, 52, 56, 30); master.setBounds (W - 146, 56, 114, 22);
+
+    // Grid
+    const int gridH = GridView::headH * 2 + GridView::rowH * kPads + 4;
+    grid.setBounds (12, 100, W - 24, gridH);
+
+    layoutPanel ({ 12, grid.getBottom() + 14, W - 24, getHeight() - grid.getBottom() - 20 });
+}
+
+void PullupSelectaEditor::layoutPanel (juce::Rectangle<int> r)
+{
+    auto top = r.removeFromTop (30).reduced (12, 0);
+    for (int i = 2; i >= 0; --i) tabs[(size_t) i].setBounds (top.removeFromRight (64)), top.removeFromRight (4);
+    panelTitle.setBounds (top.removeFromLeft (top.getWidth() / 2));
+    message.setBounds (top);
+    r = r.reduced (12, 6);
+
+    auto placeKnobs = [] (std::vector<std::unique_ptr<Knob>>& ks, juce::Rectangle<int> area)
+    {
+        const int w = 76;
+        for (auto& k : ks)
+        {
+            auto c = area.removeFromLeft (w);
+            k->l.setBounds (c.removeFromTop (16));
+            k->s.setBounds (c.removeFromTop (78));
+            area.removeFromLeft (4);
+        }
+        return area;
+    };
+
+    if (tab == 0)
+    {
+        auto waveArea = r.removeFromLeft (juce::jmin (300, r.getWidth() / 4));
+        wave.setBounds (waveArea.removeFromTop (70));
+        waveArea.removeFromTop (6);
+        loadB.setBounds (waveArea.removeFromLeft (waveArea.getWidth() / 2 - 2).withHeight (28));
+        waveArea.removeFromLeft (4);
+        resetB.setBounds (waveArea.withHeight (28));
+        r.removeFromLeft (12);
+        auto rest = placeKnobs (padKnobs, r);
+        auto col = rest.removeFromLeft (150);
+        filterBox.setBounds (col.removeFromTop (28)); col.removeFromTop (4);
+        vintageBox.setBounds (col.removeFromTop (28)); col.removeFromTop (4);
+        modeBox.setBounds (col.removeFromTop (28));
+        rest.removeFromLeft (8);
+        auto col2 = rest.removeFromLeft (130);
+        slicesBox.setBounds (col2.removeFromTop (28)); col2.removeFromTop (4);
+        sliceT.setBounds (col2.removeFromTop (28)); col2.removeFromTop (4);
+        reverseT.setBounds (col2.removeFromTop (28));
+    }
+    else if (tab == 1)
+    {
+        lockInfo.setBounds (r.removeFromBottom (20));
+        auto rest = placeKnobs (stepKnobs, r);
+        auto col = rest.removeFromLeft (160);
+        condBox.setBounds (col.removeFromTop (28)); col.removeFromTop (4);
+        sliceSelBox.setBounds (col.removeFromTop (28)); col.removeFromTop (4);
+        accentT.setBounds (col.removeFromTop (28));
+        rest.removeFromLeft (8);
+        auto col2 = rest.removeFromLeft (130);
+        clearLocksB.setBounds (col2.removeFromTop (28)); col2.removeFromTop (4);
+        deleteB.setBounds (col2.removeFromTop (28));
+    }
+    else
+    {
+        auto rest = placeKnobs (mixKnobs, r);
+        auto col = rest.removeFromLeft (170);
+        chokeBox.setBounds (col.removeFromTop (28)); col.removeFromTop (4);
+        familyBox.setBounds (col.removeFromTop (28)); col.removeFromTop (4);
+        grooveT.setBounds (col.removeFromTop (28));
+    }
+}
