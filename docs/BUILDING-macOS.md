@@ -2,6 +2,22 @@
 
 This builds the VST3 plugin and a standalone app from source. Plan on about 20 minutes the first time, most of it waiting for downloads and the first compile.
 
+## Quick route: download a ready-built copy
+
+Every push is built and tested on an Apple Silicon Mac by GitHub Actions, so you can try the plugin without installing anything:
+
+1. Open the repo on GitHub → **Actions** → the latest green **Build** run → under **Artifacts**, download **PullupSelecta-macOS-arm64**.
+2. Unzip it. Copy `Pullup Selecta.vst3` to `~/Library/Audio/Plug-Ins/VST3/` (in Finder: Go → Go to Folder…, paste that path).
+3. These builds aren't signed, so macOS quarantines them. In Terminal, run:
+
+   ```sh
+   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Pullup\ Selecta.vst3
+   ```
+
+4. Rescan plugins in your DAW (see step 6 below). The standalone app in the same zip needs the same `xattr` command before it will open.
+
+To build it yourself instead, follow the steps below.
+
 ## 1. Install the tools (one time)
 
 1. **Xcode command line tools.** These provide the C++ compiler. Open Terminal and run:
