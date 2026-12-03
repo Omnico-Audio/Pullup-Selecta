@@ -399,6 +399,7 @@ void PullupSelectaProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     juce::ValueTree root ("PullupSelecta");
     root.setProperty ("version", 2, nullptr);
+    root.setProperty ("savedBy", JucePlugin_VersionString, nullptr); // plugin version, for importing into later versions
     root.appendChild (params.copyState(), nullptr);
     {
         const juce::ScopedLock sl (modelLock);

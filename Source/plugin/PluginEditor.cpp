@@ -923,7 +923,7 @@ void PullupSelectaEditor::paint (juce::Graphics& g)
     draw (6, 1, right, juce::Colour (0xfff4f4f0));
     g.setColour (Col::ink);
     g.setFont (juce::FontOptions (19.f, juce::Font::bold));
-    g.drawText ("Pullup Selecta", 62, 8, 200, 22, juce::Justification::centredLeft);
+    g.drawText (JucePlugin_Name, 62, 8, 200, 22, juce::Justification::centredLeft);
 
     g.setColour (Col::panel);
     g.fillRoundedRectangle (grid.getRight() > 0 ? 12.f : 12.f, (float) tabs[0].getY() - 8, (float) getWidth() - 24, (float) getHeight() - tabs[0].getY() + 2, 10.f);

@@ -2,19 +2,24 @@
 
 This builds the VST3 plugin and a standalone app from source. Plan on about 20 minutes the first time, most of it waiting for downloads and the first compile.
 
-## Quick route: download a ready-built copy
+## Quick route: download a release
 
-Every push is built and tested on an Apple Silicon Mac by GitHub Actions, so you can try the plugin without installing anything:
+Each version is published on the repo's **Releases** page, named with its version number, so you always know which one you have.
 
-1. Open the repo on GitHub → **Actions** → the latest green **Build** run → under **Artifacts**, download **PullupSelecta-macOS-arm64**.
-2. Unzip it. Copy `Pullup Selecta.vst3` to `~/Library/Audio/Plug-Ins/VST3/` (in Finder: Go → Go to Folder…, paste that path).
-3. These builds aren't signed, so macOS quarantines them. In Terminal, run:
+1. Open the repo on GitHub → **Releases** (right-hand side of the repo's front page) → the newest release, for example **Pullup Selecta 1.1** → download `PullupSelecta-1.1-macOS-arm64.zip`.
+2. Unzip it. You get a folder, `Pullup Selecta 1.1`, holding `Pullup Selecta 1.1.vst3` and the standalone app.
+3. Copy `Pullup Selecta 1.1.vst3` to `~/Library/Audio/Plug-Ins/VST3/` (in Finder: Go → Go to Folder…, then paste that path).
+4. These builds aren't signed, so macOS quarantines them. In Terminal, run (change `1.1` to your version):
 
    ```sh
-   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Pullup\ Selecta.vst3
+   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Pullup\ Selecta\ 1.1.vst3
    ```
 
-4. Rescan plugins in your DAW (see step 6 below). The standalone app in the same zip needs the same `xattr` command before it will open.
+5. Rescan plugins in your DAW (see step 6 below) and load **Pullup Selecta 1.1**. The standalone app needs the same `xattr` command before it will open.
+
+**Versions live side by side.** Each version is a separate plugin with its own name and ID, so installing 1.2 doesn't replace 1.1. Your DAW lists both, and projects keep using the version they were made with. To remove a version, delete its `.vst3` from `~/Library/Audio/Plug-Ins/VST3/`. The very first build, 1.0, is the one simply called `Pullup Selecta.vst3`.
+
+Every push to any branch is also built and tested on GitHub Actions. Those test builds appear under **Actions** → a run → **Artifacts**, named with their version (for example `PullupSelecta-1.1-macOS-arm64`). Releases are the ones to use day to day.
 
 To build it yourself instead, follow the steps below.
 
@@ -68,8 +73,8 @@ cmake --build build --config Release -j 8
 
 The first build takes a few minutes. When it finishes:
 
-- The **VST3** is copied automatically to `~/Library/Audio/Plug-Ins/VST3/Pullup Selecta.vst3`.
-- The **standalone app** is at `build/PullupSelecta_artefacts/Release/Standalone/Pullup Selecta.app`. Open it with `open "build/PullupSelecta_artefacts/Release/Standalone/Pullup Selecta.app"`. In the standalone app, press Play in the plugin to run its own clock.
+- The **VST3** is copied automatically to `~/Library/Audio/Plug-Ins/VST3/Pullup Selecta 1.1.vst3` (the number follows the version you built).
+- The **standalone app** is at `build/PullupSelecta_artefacts/Release/Standalone/Pullup Selecta 1.1.app`. Open it with `open "build/PullupSelecta_artefacts/Release/Standalone/Pullup Selecta 1.1.app"`. In the standalone app, press Play in the plugin to run its own clock.
 
 ## 5. Run the tests (optional)
 
@@ -106,6 +111,7 @@ Then rescan plugins in your DAW if it doesn't pick up the new build.
 ## Troubleshooting
 
 - **`No CMAKE_CXX_COMPILER could be found`**: the command line tools aren't installed. Run `xcode-select --install` again.
-- **The DAW doesn't list the plugin**: check that `~/Library/Audio/Plug-Ins/VST3/Pullup Selecta.vst3` exists, then rescan. In Ableton, the VST3 system folder setting must be on.
-- **"Pullup Selecta can't be opened" after copying the plugin from another Mac**: builds you make yourself aren't quarantined, but copied ones can be. Run `xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Pullup\ Selecta.vst3`.
+- **The DAW doesn't list the plugin**: check that `~/Library/Audio/Plug-Ins/VST3/Pullup Selecta 1.1.vst3` (or your version) exists, then rescan. In Ableton, the VST3 system folder setting must be on.
+- **"Pullup Selecta can't be opened" after copying the plugin from another Mac**: builds you make yourself aren't quarantined, but copied ones can be. Run `xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Pullup\ Selecta\ 1.1.vst3`, using your version number.
+- **The DAW still shows the old version**: each version has its own name, so look for the number in the plugin list (the window title shows it too). If you only see plain "Pullup Selecta", that's 1.0.
 - **Start over**: delete the `build` folder and repeat steps 3 and 4.

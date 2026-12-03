@@ -1,6 +1,21 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(PullupSelecta VERSION 0.1.0 LANGUAGES C CXX)
+# The version is the single source of truth for the plugin's name and IDs.
+# Every release bumps the minor version (1.1 -> 1.2). Each major.minor version becomes a separate plugin
+# ("Pullup Selecta 1.2") with its own plugin code and bundle ID, so versions install and load side by side.
+# The patch number (1.2.0 -> 1.2.1) is for rebuilds of the same version and replaces it in place.
+project(PullupSelecta VERSION 1.1.0 LANGUAGES C CXX)
+
+set(PS_VERSION_SHORT "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}")
+set(PS_PRODUCT_NAME "Pullup Selecta ${PS_VERSION_SHORT}")
+set(_ps_digits "0123456789abcdefghijklmnopqrstuvwxyz")
+if(PROJECT_VERSION_MAJOR GREATER 35 OR PROJECT_VERSION_MINOR GREATER 35)
+    message(FATAL_ERROR "Pullup Selecta's plugin code supports versions up to 35.35")
+endif()
+string(SUBSTRING "${_ps_digits}" ${PROJECT_VERSION_MAJOR} 1 _ps_major)
+string(SUBSTRING "${_ps_digits}" ${PROJECT_VERSION_MINOR} 1 _ps_minor)
+set(PS_PLUGIN_CODE "Ps${_ps_major}${_ps_minor}") # e.g. Ps11 for 1.1; 1.0 was PlSe
+file(WRITE "${CMAKE_BINARY_DIR}/ps_version.txt" "${PS_VERSION_SHORT}")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -57,11 +72,14 @@ if(PS_BUILD_PLUGIN)
 
     juce_add_plugin(PullupSelecta
         COMPANY_NAME "Omnico Audio"
-        BUNDLE_ID com.omnicoaudio.pullupselecta
+        BUNDLE_ID com.omnicoaudio.pullupselecta.v${PROJECT_VERSION_MAJOR}-${PROJECT_VERSION_MINOR}
+        VERSION ${PROJECT_VERSION}
+        DESCRIPTION "UK garage drum sampler and step sequencer"
         PLUGIN_MANUFACTURER_CODE Omni
-        PLUGIN_CODE PlSe
+        PLUGIN_CODE ${PS_PLUGIN_CODE}
         FORMATS ${PS_FORMATS}
-        PRODUCT_NAME "Pullup Selecta"
+        PRODUCT_NAME "${PS_PRODUCT_NAME}"
+        PLUGIN_NAME "${PS_PRODUCT_NAME}"
         IS_SYNTH TRUE
         NEEDS_MIDI_INPUT TRUE
         NEEDS_MIDI_OUTPUT FALSE

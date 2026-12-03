@@ -2,8 +2,13 @@ name: Build
 
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: write # lets tagged builds publish a GitHub Release
 
 jobs:
   macos:
@@ -13,19 +18,30 @@ jobs:
       - uses: actions/checkout@v5
       - name: Configure
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
+      - name: Read version
+        run: echo "PS_VERSION=$(cat build/ps_version.txt)" >> "$GITHUB_ENV"
       - name: Build
         run: cmake --build build --config Release -j 4
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Package
         run: |
-          mkdir -p dist
-          cp -R "build/PullupSelecta_artefacts/Release/VST3/Pullup Selecta.vst3" dist/
-          cp -R "build/PullupSelecta_artefacts/Release/Standalone/Pullup Selecta.app" dist/
+          mkdir -p "dist/Pullup Selecta $PS_VERSION"
+          cp -R build/PullupSelecta_artefacts/Release/VST3/*.vst3 "dist/Pullup Selecta $PS_VERSION/"
+          cp -R build/PullupSelecta_artefacts/Release/Standalone/*.app "dist/Pullup Selecta $PS_VERSION/"
+          cd dist && ditto -c -k --keepParent "Pullup Selecta $PS_VERSION" "PullupSelecta-$PS_VERSION-macOS-arm64.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: PullupSelecta-macOS-arm64
-          path: dist
+          name: PullupSelecta-${{ env.PS_VERSION }}-macOS-arm64
+          path: dist/Pullup Selecta ${{ env.PS_VERSION }}
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes=$(awk -v v="## $PS_VERSION" '$0 ~ "^## " { p = index($0, v) == 1 } p' CHANGELOG.md)
+          gh release create "$GITHUB_REF_NAME" "dist/PullupSelecta-$PS_VERSION-macOS-arm64.zip" \
+            --title "Pullup Selecta $PS_VERSION" --notes "$notes"
 
   engine:
     name: Engine tests (Linux)

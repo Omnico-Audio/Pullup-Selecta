@@ -21,7 +21,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "Pullup Selecta"; }
+    const juce::String getName() const override { return JucePlugin_Name; } // includes the version, e.g. "Pullup Selecta 1.1"
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }

@@ -7,6 +7,12 @@ A 16-pad, drums-only UK garage sampler and step sequencer, built with JUCE. It's
 - Building on a Mac: [docs/BUILDING-macOS.md](docs/BUILDING-macOS.md)
 - Playable browser prototype (Phase 0): <https://claude.ai/artifact/G9AXkujGeG5imP7BU6QC56>
 
+## Versions
+
+Every release is named with its version (**Pullup Selecta 1.1**, **1.2** and so on) and installs as its own plugin with its own ID, so versions sit side by side in your DAW instead of overwriting each other. Download them from the **Releases** page. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
+
+To cut a release, bump `project(PullupSelecta VERSION x.y.0)` in `CMakeLists.txt`, add a `## x.y` section to the changelog, then push a tag `vx.y.0`. CI builds, tests and publishes the release. The plugin name, plugin code (`Ps` + major + minor) and bundle ID all follow from the version.
+
 ## What's in Phase 1
 
 - **16 drum pads** in two banks. Bank A: kick, snare, rim, clap, closed and open hat, shaker, block. Bank B: kick 2, snare 2, high and low tom, conga, cowbell, ride, crash. Each loads one sample of up to 30 seconds (WAV, AIFF, FLAC, MP3, OGG) by drag and drop or the Load button. Longer files keep their first 30 seconds; the region picker comes in Phase 2.
