@@ -1,4 +1,5 @@
 #pragma once
+#include "../engine/Fills.h"
 #include "../engine/PlaceholderKit.h"
 #include "../engine/Presets.h"
 #include "../engine/Sampler.h"
@@ -57,6 +58,7 @@ public:
     std::atomic<double> internalBpm { 132.0 };
     std::atomic<bool> hostIsPlaying { false };
     std::atomic<uint32_t> humanizeSeed { 1 };
+    std::atomic<bool> fillArmRequest { false }; // set by the Fill button; the next fill ends on a bar line
 
     /** Loads an audio file onto a pad. Returns an empty string on success, else a message for the user. */
     juce::String loadSampleFile (int pad, const juce::File& file);
@@ -79,7 +81,7 @@ private:
     std::vector<ps::TriggerEvent> pendingAuditions;
     juce::CriticalSection auditionLock;
     double internalPpq = 0, currentSampleRate = 44100;
-    bool midiFill = false;
+    bool midiArm = false, lastFillParam = false;
 
     juce::ValueTree patternsToTree() const;
     void patternsFromTree (const juce::ValueTree&);

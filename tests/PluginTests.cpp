@@ -32,7 +32,7 @@ int main()
     PullupSelectaProcessor p;
     p.prepareToPlay (48000, 512);
     bool finite = true;
-    CHECK (renderSeconds (p, 0.5, finite) == 0.0); // stopped: silence
+    CHECK (renderSeconds (p, 0.5, finite) < 1e-9); // stopped: silence
     p.internalPlaying = true;
     const double peak = renderSeconds (p, 2.0, finite);
     CHECK (finite);
@@ -89,6 +89,43 @@ int main()
     q.internalPlaying = true;
     const double qpeak = renderSeconds (q, 2.0, finite);
     CHECK (finite && qpeak > 0.05);
+
+    // Fill: tap-to-arm with a chosen fill
+    {
+        PullupSelectaProcessor f;
+        f.prepareToPlay (48000, 512);
+        int idx = -1;
+        for (size_t i = 0; i < ps::fills().size(); ++i) if (ps::fills()[i].name == "Tom descent") idx = (int) i;
+        auto* choice = f.params.getParameter ("fillChoice");
+        choice->setValueNotifyingHost (choice->convertTo0to1 ((float) (ps::FirstFill + idx)));
+        f.internalPlaying = true;
+        f.fillArmRequest = true;
+        renderSeconds (f, 4.0, finite);
+        CHECK (finite);
+        CHECK (f.sequencer.lastFillIndex.load() == idx);
+    }
+
+    // Projects saved with the version 1 kit (melodic Bank B) migrate to the drums-only layout
+    {
+        auto root = juce::ValueTree::readFromData (state.getData(), state.getSize());
+        root.setProperty ("version", 1, nullptr);
+        auto pads = root.getChildWithName ("Pads");
+        pads.getChild (12).setProperty ("name", "Old Kick 2", nullptr);
+        pads.getChild (8).setProperty ("name", "Old Vox", nullptr);
+        auto row12 = root.getChildWithName ("Patterns").getChild (0).getChild (12);
+        row12.removeAllChildren (nullptr);
+        row12.appendChild (juce::ValueTree ("Step").setProperty ("i", 5, nullptr), nullptr);
+        juce::MemoryOutputStream out;
+        root.writeToStream (out);
+
+        PullupSelectaProcessor m;
+        m.setStateInformation (out.getData(), (int) out.getDataSize());
+        CHECK (m.sampler.params[8].name == "Old Kick 2");
+        CHECK (m.patterns[0].rows[8].steps.count (5) == 1);
+        CHECK (m.sampler.params[10].name == "Tom Hi");
+        CHECK (m.sampler.samples[15] && m.sampler.samples[15]->placeholderKey == "crash");
+        CHECK (m.patterns[0].preset == q.patterns[0].preset);
+    }
 
     tmp.deleteFile();
     std::printf ("%d checks, %d failures\n", checks, failures);

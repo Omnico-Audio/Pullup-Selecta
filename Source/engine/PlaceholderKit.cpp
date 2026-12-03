@@ -12,10 +12,10 @@ static constexpr double SR = 44100, TAU = 6.283185307179586;
 const std::vector<PlaceholderSound>& placeholderSounds()
 {
     static const std::vector<PlaceholderSound> s {
-        { "kick", "Kick", 0 },   { "snare", "Snare", 0 },   { "rim", "Rim", 0 },      { "clap", "Clap", 0 },
-        { "ch", "C.Hat", 1 },    { "oh", "O.Hat", 1 },      { "shaker", "Shaker", 1 }, { "perc1", "Perc 1", 1 },
-        { "vox", "Vox", 2 },     { "chord", "Chord", 2 },   { "bass", "Bass", 3 },    { "sub", "Sub", 3 },
-        { "kick2", "Kick 2", 0 },{ "snare2", "Snare 2", 0 },{ "perc2", "Perc 2", 1 }, { "riser", "Riser", 3 },
+        { "kick", "Kick", 0 },     { "snare", "Snare", 0 },   { "rim", "Rim", 0 },        { "clap", "Clap", 0 },
+        { "ch", "C.Hat", 1 },      { "oh", "O.Hat", 1 },      { "shaker", "Shaker", 2 },   { "perc1", "Block", 2 },
+        { "kick2", "Kick 2", 0 },  { "snare2", "Snare 2", 0 },{ "tomhi", "Tom Hi", 3 },   { "tomlo", "Tom Lo", 3 },
+        { "perc2", "Conga", 2 },   { "cowbell", "Cowbell", 2 },{ "ride", "Ride", 1 },     { "crash", "Crash", 1 },
     };
     return s;
 }
@@ -91,6 +91,23 @@ SampleData synthesizePlaceholder (const std::string& key)
     if (key == "oh") return make (0.6, [&] (double t, State& s) { return hat (t, s, 6.5); });
     if (key == "shaker") return make (0.15, [&] (double t, State& s) { return hp (s, nz()) * (t < 0.015 ? t / 0.015 : std::exp (-(t - 0.015) * 30)); });
     if (key == "perc1") return make (0.15, [&] (double t, State&) { return std::sin (TAU * 880 * t) * std::exp (-t * 45) + 0.3 * std::sin (TAU * 1320 * t) * std::exp (-t * 60); });
+    if (key == "tomhi") return make (0.6, [&] (double t, State& s) { s.p += TAU * (165 + 70 * std::exp (-t * 18)) / SR; return std::sin (s.p) * std::exp (-t * 7) + hp (s, nz()) * std::exp (-t * 120) * 0.15; });
+    if (key == "tomlo") return make (0.8, [&] (double t, State& s) { s.p += TAU * (95 + 50 * std::exp (-t * 15)) / SR; return std::sin (s.p) * std::exp (-t * 5.5) + hp (s, nz()) * std::exp (-t * 120) * 0.12; });
+    if (key == "cowbell") return make (0.4, [&] (double t, State& s) {
+        const double sq = (std::sin (TAU * 540 * t) > 0 ? 1 : -1) + (std::sin (TAU * 800 * t) > 0 ? 1 : -1);
+        s.y += (1 - std::exp (-TAU * 3000 / SR)) * (sq - s.y);
+        return hp (s, s.y) * (std::exp (-t * 30) * 0.6 + std::exp (-t * 7) * 0.4); });
+    if (key == "ride") return make (1.6, [&] (double t, State& s) {
+        double m = 0;
+        for (double f : { 410.0, 593.0, 787.0, 1093.0, 1471.0, 2213.0 }) m += std::sin (TAU * f * 3.1 * t + std::sin (TAU * f * 0.7 * t));
+        const double x = hp (s, m / 6 * 0.7 + nz() * 0.3);
+        return x * (std::exp (-t * 2.2) * 0.8 + std::exp (-t * 40) * 0.6); });
+    if (key == "crash") return make (2.2, [&] (double t, State& s) {
+        const double x = hp (s, metal (t * 1.6) * 0.5 + nz() * 0.5);
+        const double y = x - s.x2;
+        s.x2 = x;
+        return y * (std::exp (-t * 1.6) * 0.9 + std::exp (-t * 30) * 0.4) * std::min (1.0, t / 0.002); });
+    // Older placeholder sounds, kept so projects saved before the drums-only kit still load.
     if (key == "vox") return make (1.6, [&] (double t, State& s) {
         static const double notes[] { 330, 392, 440, 392 };
         const int ni = std::min (3, (int) (t / 0.4));
@@ -132,10 +149,14 @@ PadParams defaultPadParams (int pad)
     const auto& s = placeholderSounds()[(size_t) pad];
     p.name = s.name;
     p.family = s.family;
-    p.decayMs = (pad == 11 || pad == 15) ? 2000.0f : pad == 8 ? 1600.0f : 600.0f;
+    switch (pad)
+    {
+        case 14: p.decayMs = 1800.0f; break;            // ride
+        case 15: p.decayMs = 2400.0f; break;            // crash
+        case 10: case 11: p.decayMs = 900.0f; break;    // toms
+        default: p.decayMs = 600.0f; break;
+    }
     p.choke = (pad == 4 || pad == 5) ? 1 : 0;
-    p.sliceOn = pad == 8;
-    p.sliceCount = pad == 8 ? 4 : 8;
     return p;
 }
 } // namespace ps

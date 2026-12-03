@@ -59,13 +59,14 @@ void Sequencer::process (const Transport& t, int numSamples, const std::array<Pa
     if (patterns == nullptr || ! t.playing || ! (t.bpm > 0 && t.bpm < 1000) || ! std::isfinite (t.ppqPosition) || ! (sr > 0))
     {
         if (wasRunning) { queue.clear(); for (auto& p : playhead) p.store (-1); }
+        if (wasRunning) { fill = {}; fillPlaying = false; busHighPassHz = 0; playingBar = -1; autoPick = -2; }
         wasRunning = false;
         running = false;
         return;
     }
 
-    if (s.fill && ! lastFill) fillAuto = ! (*patterns)[(size_t) slot.load()].hasFillSteps();
-    lastFill = s.fill;
+    if (s.fillArm && ! lastArm) fillArmed = true;
+    lastArm = s.fillArm;
 
     const double spt = sr * 60.0 / (t.bpm * kPPQ); // samples per tick
     const double startTick = t.ppqPosition * kPPQ;
@@ -77,6 +78,8 @@ void Sequencer::process (const Transport& t, int numSamples, const std::array<Pa
         nextTick = (int64_t) std::ceil (startTick - 1e-6);
         patternStartTick = 0;
         if (queued.load() >= 0) { slot = queued.load(); queued = -1; }
+        fill = {};
+        autoPick = -2;
     }
     wasRunning = true;
     running = true;
@@ -103,6 +106,48 @@ void Sequencer::process (const Transport& t, int numSamples, const std::array<Pa
     queue.erase (queue.begin(), queue.begin() + (long) n);
 
     updatePlayheads ((int64_t) std::floor (startTick));
+
+    // Fill state for the UI, and the kit-bus high-pass sweep for this block.
+    float hz = 0;
+    bool playingNow = false;
+    if (fill.scheduled && startTick >= (double) fill.start && startTick <= (double) fill.end)
+    {
+        playingNow = true;
+        if (fill.index >= 0)
+        {
+            const auto& f = fills()[(size_t) fill.index];
+            if (f.sweepFromHz > 0 && startTick < (double) fill.end)
+            {
+                const double frac = std::clamp ((startTick - (double) fill.start) / (double) std::max<int64_t> (1, fill.end - fill.start), 0.0, 1.0);
+                hz = (float) (f.sweepFromHz * std::pow ((double) f.sweepToHz / f.sweepFromHz, frac));
+            }
+        }
+    }
+    fillPlaying = playingNow;
+    busHighPassHz = hz;
+}
+
+int Sequencer::pickFill (int choice, double maxLength)
+{
+    const auto& all = fills();
+    if (choice >= FirstFill) return std::min (choice - FirstFill, (int) all.size() - 1);
+    if (choice == PatternFillSteps) return -1;
+    const char* style = fillStyleForRandom (choice);
+    int candidates[64], n = 0;
+    for (int i = 0; i < (int) all.size() && n < 64; ++i)
+        if ((style == nullptr || all[(size_t) i].style == style) && all[(size_t) i].length <= maxLength + 1e-9) candidates[n++] = i;
+    if (n == 0) return -1;
+    probState ^= probState << 13; probState ^= probState >> 17; probState ^= probState << 5;
+    return candidates[probState % (uint32_t) n];
+}
+
+void Sequencer::startFill (int index, int64_t start, int64_t end)
+{
+    fill.index = index;
+    fill.start = start;
+    fill.end = end;
+    fill.scheduled = true;
+    lastFillIndex = index;
 }
 
 void Sequencer::updatePlayheads (int64_t tick)
@@ -111,6 +156,7 @@ void Sequencer::updatePlayheads (int64_t tick)
     const int64_t rel = tick - patternStartTick;
     if (rel < 0) return;
     const int64_t pt = rel % P.ticks();
+    playingBar = (int) (pt / kTicksBar);
     for (int r = 0; r < kPads; ++r)
     {
         const auto& row = P.rows[(size_t) r];
@@ -137,31 +183,70 @@ void Sequencer::scheduleTick (int64_t tick, double when, double spt, const std::
         rel = 0;
         pt = 0;
         P = &(*patterns)[(size_t) slot.load()];
-        if (s.fill) fillAuto = ! P->hasFillSteps();
+        autoPick = -2;
     }
 
     const int64_t loop = rel / P->ticks();
     const bool anySolo = std::any_of (pads.begin(), pads.end(), [] (const PadFlags& f) { return f.solo; });
     const auto audible = [&] (int r) { return ! pads[(size_t) r].mute && (! anySolo || pads[(size_t) r].solo); };
 
-    const int bt = (int) (pt % kTicksBar);
-    const bool autoFill = s.fill && fillAuto && bt >= 3 * kPPQ;
+    // ---- Fills ----------------------------------------------------------------
+    if (fill.scheduled && tick > fill.end) fill.scheduled = false;
 
-    if (autoFill && bt % kTicks16 == 0 && audible (1))
+    const int64_t bar = kTicksBar;
+    auto fillTicks = [] (int idx) { return (int64_t) std::llround ((idx >= 0 ? fills()[(size_t) idx].length : 16.0) * kTicks16); };
+
+    if (! fill.scheduled && fillArmed.load())
     {
-        static constexpr int hits[] { 1, 1, 2, 4 };
-        static constexpr int vels[] { 72, 86, 100, 116 };
-        const int q = (bt - 3 * kPPQ) / kTicks16, n = hits[q];
-        for (int k = 0; k < n; ++k)
+        // Manual: random picks stay within one bar; a chosen fill can be any length.
+        const int idx = pickFill (s.fillChoice, s.fillChoice >= FirstFill ? 1e9 : 16.0);
+        const int64_t L = fillTicks (idx);
+        int64_t start, end;
+        if (L <= bar) { end = ((rel + L + bar - 1) / bar) * bar; start = end - L; }
+        else          { start = ((rel + bar - 1) / bar) * bar; end = start + L; }
+        startFill (idx, start + patternStartTick, end + patternStartTick);
+        fillArmed = false;
+    }
+
+    if (! fill.scheduled && s.autoFillEvery > 0)
+    {
+        const int64_t phrase = (int64_t) s.autoFillEvery * bar;
+        if (rel % phrase == 0 || autoPick == -2) autoPick = pickFill (s.fillChoice, s.autoFillEvery * 16.0);
+        const int64_t L = fillTicks (autoPick);
+        if ((rel + L) % phrase == 0)
         {
+            startFill (autoPick, tick, tick + L);
+            autoPick = -2;
+        }
+    }
+
+    const bool inFill = fill.scheduled && tick >= fill.start && tick < fill.end;
+    const FillDef* fd = fill.scheduled && fill.index >= 0 ? &fills()[(size_t) fill.index] : nullptr;
+
+    if (fd != nullptr && tick >= fill.start && tick <= fill.end)
+    {
+        for (const auto& h : fd->hits)
+        {
+            const double ht = (double) fill.start + h.at * kTicks16;
+            if (ht < (double) tick || ht >= (double) tick + 1.0 || ! audible (h.pad)) continue;
             TriggerEvent e;
-            e.sample = (int64_t) std::llround (when + k * kTicks16 * spt / n);
-            e.pad = 1;
-            e.velocity = (float) (vels[q] - (n - 1 - k) * 6);
-            e.stepSeconds = kTicks16 * spt / n / sr;
+            e.sample = (int64_t) std::llround (when + (ht - (double) tick) * spt + h.nudgeMs * sr / 1000.0);
+            e.pad = h.pad;
+            e.velocity = std::clamp (h.velocity, 1.0f, 127.0f);
+            e.stepSeconds = kTicks16 * spt / sr;
+            e.hasStep = true;
+            e.step.pitch = h.pitch;
             push (e);
         }
     }
+    auto mutedByFill = [&] (int pad)
+    {
+        if (fd == nullptr || ! inFill) return false;
+        const double pos = (double) (tick - fill.start) / kTicks16;
+        for (const auto& m : fd->mutes)
+            if (m.pad == pad && pos >= m.from && pos < m.to) return true;
+        return false;
+    };
 
     const auto& G = grooveList[(size_t) std::clamp (s.groove, 0, (int) grooveList.size() - 1)];
 
@@ -182,7 +267,7 @@ void Sequencer::scheduleTick (int64_t tick, double when, double spt, const std::
             if (idx >= P->stepCount (r)) continue;
         }
 
-        if (autoFill && (r == 0 || r == 1 || r == 12) && row.loopLength == 0) continue;
+        if (mutedByFill (r)) continue;
 
         const Step* st = nullptr;
         if (auto it = row.steps.find (idx); it != row.steps.end()) st = &it->second;
@@ -196,7 +281,7 @@ void Sequencer::scheduleTick (int64_t tick, double when, double spt, const std::
         }
 
         if (st == nullptr || ! audible (r)) continue;
-        if (! st->cond.passes (loop, s.fill)) continue;
+        if (! st->cond.passes (loop, inFill)) continue;
         if (st->probability < 100)
         {
             probState ^= probState << 13; probState ^= probState >> 17; probState ^= probState << 5;

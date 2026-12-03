@@ -2,6 +2,10 @@
 
 using namespace ps;
 
+// Non-ASCII text must go through fromUTF8: juce::String (const char*) only accepts ASCII.
+static juce::String U8 (const char* t) { return juce::String::fromUTF8 (t); }
+static const juce::String dot1 = U8 (" \xc2\xb7 "), dot2 = U8 ("  \xc2\xb7  ");
+
 //==============================================================================
 SelectaLookAndFeel::SelectaLookAndFeel()
 {
@@ -138,8 +142,8 @@ void GridView::paint (juce::Graphics& g)
     const auto& P = ed.pattern();
     g.setColour (Col::mute);
     g.setFont (juce::FontOptions (12.f));
-    g.drawText ("Bank A  \xc2\xb7  pads 1-8", 4, 0, 300, headH, juce::Justification::centredLeft);
-    g.drawText ("Bank B  \xc2\xb7  pads 9-16", 4, rowTop (8) - headH, 300, headH, juce::Justification::centredLeft);
+    g.drawText ("Bank A" + dot2 + "pads 1-8", 4, 0, 300, headH, juce::Justification::centredLeft);
+    g.drawText ("Bank B" + dot2 + "pads 9-16", 4, rowTop (8) - headH, 300, headH, juce::Justification::centredLeft);
 
     for (int r = 0; r < kPads; ++r)
     {
@@ -238,14 +242,21 @@ void WaveView::paint (juce::Graphics& g)
     const auto& d = set->original;
     const int W = getWidth(), H = getHeight(), n = d.frames();
     if (n < 2 || W < 2) return;
-    const auto col = Col::family (p.family);
+    // Colour follows intensity: quiet parts sage, mid bone, loud peaks coral.
+    float peak = 1e-6f;
+    for (float v : d.left) peak = juce::jmax (peak, std::abs (v));
+    auto heat = [] (float t)
+    {
+        const juce::Colour sage (0xff8fb07a), bone (0xffc9c2b4), coral (0xffe0795a);
+        return t < 0.5f ? sage.interpolatedWith (bone, t * 2) : bone.interpolatedWith (coral, (t - 0.5f) * 2);
+    };
     for (int x = 0; x < W; ++x)
     {
         const int a = (int) ((double) x / W * n), z = juce::jmin (n, (int) ((double) (x + 1) / W * n));
         float mx = 0;
         for (int i = a; i < z; ++i) mx = juce::jmax (mx, std::abs (d.left[(size_t) i]));
         const float fx = (float) x / W;
-        g.setColour (p.sliceOn || (fx >= p.start && fx <= p.end) ? col : juce::Colour (0xff3a3a3a));
+        g.setColour (p.sliceOn || (fx >= p.start && fx <= p.end) ? heat (juce::jlimit (0.f, 1.f, mx / peak)) : juce::Colour (0xff3a3a3a));
         const float h = juce::jmax (1.f, mx * H * 0.46f);
         g.fillRect ((float) x, H / 2.f - h, 1.f, h * 2);
     }
@@ -281,8 +292,8 @@ PullupSelectaEditor::PullupSelectaEditor (PullupSelectaProcessor& p) : AudioProc
     proc.onStateRestored = [this] { refreshAll(); };
 
     setResizable (true, true);
-    setResizeLimits (1100, 760, 2000, 1400);
-    setSize (1240, 820);
+    setResizeLimits (1180, 820, 2000, 1400);
+    setSize (1240, 860);
     refreshAll();
     startTimerHz (30);
 }
@@ -329,6 +340,8 @@ void PullupSelectaEditor::buildTopBar()
     humanizeA = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.params, "humanize", humanize);
     skipA = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.params, "skip", skip);
     masterA = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.params, "master", master);
+    master.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v * 100)) + "%"; };
+    master.updateText();
     skip.textFromValueFunction = [] (double v) { return juce::String (v < 33 ? "4x4" : v < 50 ? "drop beat 4" : v < 66 ? "skipping" : "2-step"); };
     skip.updateText();
 
@@ -339,7 +352,8 @@ void PullupSelectaEditor::buildTopBar()
     for (int i = 0; i < kSlots; ++i)
     {
         auto& b = slots[(size_t) i];
-        b.setButtonText (juce::String (i + 1));
+        b.setButtonText (juce::String::charToString ((juce::juce_wchar) ('A' + i)));
+        b.setTooltip ("Pattern " + juce::String::charToString ((juce::juce_wchar) ('A' + i)) + ". While playing, the switch waits for the end of the current pattern. MIDI C3-G3 also switch.");
         b.onClick = [this, i]
         {
             const bool running = proc.sequencer.running.load();
@@ -351,10 +365,28 @@ void PullupSelectaEditor::buildTopBar()
     for (int i = 0; i < 4; ++i)
     {
         auto& b = pages[(size_t) i];
-        b.setButtonText ("P" + juce::String (i + 1));
-        b.onClick = [this, i] { page = i; grid.repaint(); refreshAll(); };
+        b.setButtonText (juce::String (i + 1));
+        b.setTooltip ("Show and edit bar " + juce::String (i + 1) + " of this pattern");
+        b.onClick = [this, i]
+        {
+            page = i;
+            if (proc.sequencer.running.load()) followT.setToggleState (false, juce::dontSendNotification); // editing another bar while playing
+            grid.repaint();
+            refreshAll();
+        };
         addChildComponent (b);
     }
+    for (auto* l : { &patternL, &barL })
+    {
+        l->setColour (juce::Label::textColourId, Col::mute);
+        l->setJustificationType (juce::Justification::centredRight);
+        addAndMakeVisible (l);
+    }
+    patternL.setText ("Pattern", juce::dontSendNotification);
+    barL.setText ("Bar", juce::dontSendNotification);
+    followT.setToggleState (true, juce::dontSendNotification);
+    followT.setTooltip ("While playing, show the bar under the playhead");
+    addAndMakeVisible (followT);
 
     for (int n : { 4, 8, 12, 16, 24, 32, 48, 64 }) lengthBox.addItem (juce::String (n) + " steps", n);
     lengthBox.onChange = [this]
@@ -373,16 +405,35 @@ void PullupSelectaEditor::buildTopBar()
     reseedB.onClick = [this] { proc.humanizeSeed = proc.humanizeSeed.load() * 16807u + 11u; showMessage ("New humanize seed"); };
     addAndMakeVisible (reseedB);
 
-    fillB.onStateChange = [this]
+    fillB.onClick = [this]
     {
-        if (auto* f = proc.params.getParameter ("fill"))
-        {
-            const bool down = fillB.isDown();
-            if ((f->getValue() > 0.5f) != down) f->setValueNotifyingHost (down ? 1.f : 0.f);
-        }
+        proc.fillArmRequest = true;
+        if (! proc.sequencer.running.load()) showMessage ("Fill armed. It plays once the pattern is running and lands on the next bar line.");
     };
-    fillB.setTooltip ("Hold for a snare-roll fill into the next bar. Patterns with their own Fill steps play those instead. MIDI C4 also holds Fill.");
+    fillB.setTooltip ("Tap to arm a fill. It plays so it ends on the next bar line (longer fills start at the next bar). MIDI C4 also arms a fill.");
     addAndMakeVisible (fillB);
+
+    // Fill type: random modes, the pattern's own Fill steps, then every fill grouped by style.
+    {
+        const auto names = fillChoiceNames();
+        fillBox.addSectionHeading ("Random");
+        for (int i = 0; i < FirstFill; ++i) fillBox.addItem (juce::String::fromUTF8 (names[(size_t) i].c_str()), i + 1);
+        std::string style;
+        for (size_t i = 0; i < fills().size(); ++i)
+        {
+            const auto& f = fills()[i];
+            if (f.style != style) { style = f.style; fillBox.addSectionHeading (style); }
+            fillBox.addItem (juce::String (f.level) + dot1 + juce::String (f.name), FirstFill + (int) i + 1);
+        }
+        fillA = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (proc.params, "fillChoice", fillBox);
+        fillBox.setTooltip ("Which fill plays when you tap Fill or when an auto fill comes round");
+        addAndMakeVisible (fillBox);
+
+        autoFillBox.addItemList (proc.params.getParameter ("autoFill")->getAllValueStrings(), 1);
+        autoFillA = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (proc.params, "autoFill", autoFillBox);
+        autoFillBox.setTooltip ("Play a fill automatically so it ends every 4, 8 or 16 bars");
+        addAndMakeVisible (autoFillBox);
+    }
 
     // Presets, grouped by family
     {
@@ -394,7 +445,7 @@ void PullupSelectaEditor::buildTopBar()
                 if (fam == presets()[i].def.family)
                 {
                     const auto& pr = presets()[i];
-                    presetBox.addItem (juce::String (pr.def.name) + "   " + juce::String (pr.def.bpm) + " BPM \xc2\xb7 D" + juce::String (pr.density), (int) i + 1);
+                    presetBox.addItem (U8 (pr.def.name) + "   " + juce::String (pr.def.bpm) + " BPM" + dot1 + "D" + juce::String (pr.density), (int) i + 1);
                     ++item;
                 }
         }
@@ -424,7 +475,7 @@ void PullupSelectaEditor::loadPresetFromCombo()
     page = 0;
     refreshAll();
     const auto& pr = presets()[(size_t) id - 1].def;
-    showMessage (juce::String (pr.name) + "  \xc2\xb7  " + pr.origin + "  \xc2\xb7  " + pr.description);
+    showMessage (U8 (pr.name) + dot2 + U8 (pr.origin) + dot2 + U8 (pr.description));
 }
 
 void PullupSelectaEditor::stepPreset (int d)
@@ -441,7 +492,7 @@ void PullupSelectaEditor::updatePresetCombo()
     if (p >= 0) presetBox.setSelectedId (p + 1, juce::dontSendNotification);
     else presetBox.setSelectedId (0, juce::dontSendNotification);
     refreshing = false;
-    const auto tip = p >= 0 ? juce::String (presets()[(size_t) p].def.origin) + " \xc2\xb7 " + presets()[(size_t) p].def.description : juce::String ("Browse presets");
+    const auto tip = p >= 0 ? U8 (presets()[(size_t) p].def.origin) + dot1 + U8 (presets()[(size_t) p].def.description) : juce::String ("Browse presets");
     presetBox.setTooltip (tip);
 }
 
@@ -644,7 +695,7 @@ void PullupSelectaEditor::buildPanel()
     chokeBox.addItem ("Choke: off", 1);
     for (int i = 1; i <= 4; ++i) chokeBox.addItem ("Choke group " + juce::String (i), i + 1);
     chokeBox.onChange = [this] { if (! refreshing) proc.edit ([&] { proc.sampler.params[(size_t) selPad].choke = chokeBox.getSelectedId() - 1; }); };
-    familyBox.addItemList ({ "Drums", "Hats and perc", "Vocal and melodic", "Bass and FX" }, 1);
+    familyBox.addItemList ({ "Kicks and snares", "Hats and cymbals", "Hand percussion", "Toms" }, 1);
     familyBox.onChange = [this] { if (! refreshing) proc.edit ([&] { proc.sampler.params[(size_t) selPad].family = familyBox.getSelectedId() - 1; }); grid.repaint(); wave.repaint(); };
     grooveT.onClick = [this] { if (! refreshing) proc.edit ([&] { proc.sampler.params[(size_t) selPad].followGroove = grooveT.getToggleState(); }); };
 
@@ -718,7 +769,7 @@ void PullupSelectaEditor::refreshPanel()
     const Step* st = it != row.steps.end() ? &it->second : nullptr;
     if (! st) selStep = -1;
 
-    panelTitle.setText (juce::String (p.name) + (st ? "  \xc2\xb7  step " + juce::String (selStep + 1) + " selected: lockable knobs change this step only" : "  \xc2\xb7  whole pad"),
+    panelTitle.setText (juce::String (p.name) + (st ? dot2 + "step " + juce::String (selStep + 1) + " selected: lockable knobs change this step only" : dot2 + "whole pad"),
                         juce::dontSendNotification);
 
     const float vals[] { p.tune, p.start, p.end, p.attackMs, p.decayMs, p.cutoff, p.resonance, p.drive };
@@ -819,6 +870,27 @@ void PullupSelectaEditor::timerCallback()
     static int lastSlot = -1;
     if (cur != lastSlot) { lastSlot = cur; page = 0; selStep = -1; refreshAll(); }
 
+    // Bars: the edited bar is lit; the bar under the playhead gets a gold tint. Follow keeps them together.
+    const int pb = proc.sequencer.playingBar.load();
+    const int nBars = (pattern().length16 + 15) / 16;
+    if (followT.getToggleState() && playing && pb >= 0 && pb < nBars && pb != page) { page = pb; resized(); grid.repaint(); }
+    for (int i = 0; i < 4; ++i)
+    {
+        auto& b = pages[(size_t) i];
+        b.setToggleState (i == page, juce::dontSendNotification);
+        b.setColour (juce::TextButton::buttonColourId, playing && i == pb ? juce::Colour (0xff4a3a16) : Col::panel);
+    }
+
+    // Fill: blinks while armed, lit while playing; names the fill when it starts.
+    const bool fp = proc.sequencer.fillPlaying.load();
+    fillB.setToggleState (fp || (proc.sequencer.fillArmed.load() && blink < 15), juce::dontSendNotification);
+    if (fp && ! wasFillPlaying)
+    {
+        const int fi = proc.sequencer.lastFillIndex.load();
+        if (fi >= 0) showMessage ("Fill: " + juce::String (fills()[(size_t) fi].name) + dot2 + juce::String (fills()[(size_t) fi].description));
+    }
+    wasFillPlaying = fp;
+
     if (messageTicks > 0 && --messageTicks == 0) message.setText ({}, juce::dontSendNotification);
     if (playing) grid.repaint();
 }
@@ -827,9 +899,9 @@ void PullupSelectaEditor::paint (juce::Graphics& g)
 {
     g.fillAll (Col::bg);
     g.setColour (juce::Colour (0xff0d0d0d));
-    g.fillRect (0, 0, getWidth(), 92);
+    g.fillRect (0, 0, getWidth(), 122);
     g.setColour (juce::Colour (0xff222222));
-    g.drawHorizontalLine (92, 0, (float) getWidth());
+    g.drawHorizontalLine (122, 0, (float) getWidth());
 
     // Logo: the pad-wave mark, original colours
     const int xs[] { 0, 10, 20, 34, 44, 54, 68, 78, 88 };
@@ -860,40 +932,49 @@ void PullupSelectaEditor::paint (juce::Graphics& g)
 void PullupSelectaEditor::resized()
 {
     const int W = getWidth();
-    // Row 1: transport and patterns
+    // Row 1: transport, patterns, length and bars
     playB.setBounds (230, 8, 80, 30);
     bpmL.setBounds (316, 8, 36, 30);
     bpm.setBounds (354, 10, 70, 26);
     hostL.setBounds (62, 32, 160, 16);
-    int x = 440;
-    for (auto& b : slots) { b.setBounds (x, 8, 32, 30); x += 36; }
-    lengthBox.setBounds (x + 8, 8, 110, 30);
-    x += 126;
-    const int nPages = (pattern().length16 + 15) / 16;
+    patternL.setBounds (432, 8, 58, 30);
+    int x = 494;
+    for (auto& b : slots) { b.setBounds (x, 8, 30, 30); x += 33; }
+    lengthBox.setBounds (x + 10, 8, 110, 30);
+    x += 130;
+    barL.setBounds (x, 8, 30, 30);
+    x += 34;
+    const int nBars = (pattern().length16 + 15) / 16;
+    if (page >= nBars) page = nBars - 1;
     for (int i = 0; i < 4; ++i)
     {
-        pages[(size_t) i].setVisible (nPages > 1 && i < nPages);
+        pages[(size_t) i].setVisible (i < nBars);
         pages[(size_t) i].setToggleState (i == page, juce::dontSendNotification);
-        pages[(size_t) i].setBounds (x + i * 40, 8, 36, 30);
+        pages[(size_t) i].setBounds (x + i * 35, 8, 32, 30);
     }
-    prevPreset.setBounds (W - 400, 8, 30, 30);
-    presetBox.setBounds (W - 366, 8, 300, 30);
-    nextPreset.setBounds (W - 62, 8, 30, 30);
+    followT.setBounds (x + 4 * 35 + 6, 8, 84, 30);
 
-    // Row 2: feel and output
-    grooveBox.setBounds (16, 52, 150, 30);
-    grooveAmtL.setBounds (170, 52, 56, 30);  grooveAmt.setBounds (228, 56, 90, 22);
-    humanizeL.setBounds (322, 52, 66, 30);   humanize.setBounds (390, 56, 90, 22);
-    reseedB.setBounds (486, 52, 64, 30);
-    skipL.setBounds (554, 52, 34, 30);       skip.setBounds (590, 56, 110, 22);
-    fillB.setBounds (708, 52, 56, 30);
-    feelT.setBounds (772, 52, 160, 30);
-    compT.setBounds (W - 300, 52, 96, 30);
-    masterL.setBounds (W - 204, 52, 56, 30); master.setBounds (W - 146, 56, 114, 22);
+    // Row 2: presets and fills
+    prevPreset.setBounds (16, 46, 30, 30);
+    presetBox.setBounds (50, 46, 360, 30);
+    nextPreset.setBounds (414, 46, 30, 30);
+    feelT.setBounds (452, 46, 160, 30);
+    fillB.setBounds (630, 46, 64, 30);
+    fillBox.setBounds (698, 46, 280, 30);
+    autoFillBox.setBounds (982, 46, juce::jmin (200, W - 982 - 16), 30);
+
+    // Row 3: feel and output
+    grooveBox.setBounds (16, 84, 150, 30);
+    grooveAmtL.setBounds (170, 84, 56, 30);  grooveAmt.setBounds (228, 88, 90, 22);
+    humanizeL.setBounds (322, 84, 66, 30);   humanize.setBounds (390, 88, 90, 22);
+    reseedB.setBounds (486, 84, 64, 30);
+    skipL.setBounds (554, 84, 34, 30);       skip.setBounds (590, 88, 110, 22);
+    compT.setBounds (W - 300, 84, 96, 30);
+    masterL.setBounds (W - 204, 84, 56, 30); master.setBounds (W - 146, 88, 114, 22);
 
     // Grid
     const int gridH = GridView::headH * 2 + GridView::rowH * kPads + 4;
-    grid.setBounds (12, 100, W - 24, gridH);
+    grid.setBounds (12, 130, W - 24, gridH);
 
     layoutPanel ({ 12, grid.getBottom() + 14, W - 24, getHeight() - grid.getBottom() - 20 });
 }

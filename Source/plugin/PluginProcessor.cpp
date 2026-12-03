@@ -6,7 +6,8 @@ using namespace ps;
 namespace ID
 {
 static const juce::String master = "master", groove = "groove", grooveAmount = "grooveAmount", humanize = "humanize",
-                          skip = "skip", fill = "fill", busComp = "busComp";
+                          skip = "skip", fill = "fill", busComp = "busComp",
+                          fillChoice = "fillChoice", autoFill = "autoFill";
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout PullupSelectaProcessor::createLayout()
@@ -22,6 +23,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout PullupSelectaProcessor::crea
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { ID::humanize, 1 }, "Humanize", NormalisableRange<float> (0.f, 100.f, 1.f), 15.f));
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { ID::skip, 1 }, "Skip", NormalisableRange<float> (0.f, 100.f, 1.f), 0.f));
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { ID::fill, 1 }, "Fill", false));
+    juce::StringArray fillNames;
+    for (auto& n : fillChoiceNames()) fillNames.add (juce::String::fromUTF8 (n.c_str()));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ID::fillChoice, 1 }, "Fill type", fillNames, 0));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ID::autoFill, 1 }, "Auto fill",
+                                                         juce::StringArray { "Auto fill: off", "Auto fill: every 4 bars", "Auto fill: every 8 bars", "Auto fill: every 16 bars" }, 0));
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { ID::busComp, 1 }, "Bus compressor", true));
     return { p.begin(), p.end() };
 }
@@ -70,7 +76,7 @@ void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     const int n = buffer.getNumSamples();
     buffer.clear();
 
-    // MIDI: C1-D#2 trigger pads, C3-G3 queue patterns, C4 holds Fill.
+    // MIDI: C1-D#2 trigger pads, C3-G3 queue patterns, C4 arms a fill.
     std::array<std::pair<int, int>, 128> midiHits {}; // offset, pad; fixed size so the audio thread never allocates
     size_t numHits = 0;
     for (const auto meta : midi)
@@ -81,9 +87,8 @@ void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         {
             if (note >= 36 && note <= 51 && numHits < midiHits.size()) midiHits[numHits++] = { meta.samplePosition, note - 36 };
             else if (note >= 60 && note <= 67) sequencer.selectSlot (note - 60, false);
-            else if (note == 72) midiFill = true;
+            else if (note == 72) midiArm = true;
         }
-        else if (m.isNoteOff() && note == 72) midiFill = false;
     }
 
     Transport t;
@@ -115,7 +120,12 @@ void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     s.grooveAmount = params.getRawParameterValue (ID::grooveAmount)->load() / 100.0;
     s.humanize = params.getRawParameterValue (ID::humanize)->load() / 100.0;
     s.skip = params.getRawParameterValue (ID::skip)->load() / 100.0;
-    s.fill = params.getRawParameterValue (ID::fill)->load() > 0.5f || midiFill;
+    const bool fillParam = params.getRawParameterValue (ID::fill)->load() > 0.5f;
+    s.fillArm = fillArmRequest.exchange (false) || midiArm || (fillParam && ! lastFillParam);
+    lastFillParam = fillParam;
+    midiArm = false;
+    s.fillChoice = (int) params.getRawParameterValue (ID::fillChoice)->load();
+    s.autoFillEvery = autoFillBars ((int) params.getRawParameterValue (ID::autoFill)->load());
     s.seed = humanizeSeed.load();
 
     sampler.masterGain = params.getRawParameterValue (ID::master)->load();
@@ -136,6 +146,7 @@ void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         blockEvents.clear();
         sequencer.process (t, n, flags, s, blockEvents);
         for (auto& e : blockEvents) sampler.trigger (e.ev, e.offset);
+        sampler.busHighPassHz = sequencer.busHighPassHz.load();
 
         for (size_t h = 0; h < numHits; ++h)
         {
@@ -387,7 +398,7 @@ void PullupSelectaProcessor::padsFromTree (const juce::ValueTree& pads)
 void PullupSelectaProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     juce::ValueTree root ("PullupSelecta");
-    root.setProperty ("version", 1, nullptr);
+    root.setProperty ("version", 2, nullptr);
     root.appendChild (params.copyState(), nullptr);
     {
         const juce::ScopedLock sl (modelLock);
@@ -412,8 +423,37 @@ void PullupSelectaProcessor::setStateInformation (const void* data, int size)
         const juce::ScopedLock sl (modelLock);
         sampler.allNotesOff();
         sequencer.grooves()[kPresetSwingIndex].swing = root.getProperty ("swing", 0.58);
-        patternsFromTree (root.getChildWithName ("Patterns"));
-        padsFromTree (root.getChildWithName ("Pads"));
+        auto pts = root.getChildWithName ("Patterns");
+        auto pads = root.getChildWithName ("Pads");
+        if ((int) root.getProperty ("version", 1) < 2)
+        {
+            // Version 1 had melodic pads in Bank B. Keep Kick 2, Snare 2 and Perc 2 (now Conga), drop the rest.
+            static const std::pair<int, int> keep[] { { 8, 12 }, { 9, 13 }, { 12, 14 } }; // new pad, old pad
+            auto remap = [] (const juce::ValueTree& oldList, const juce::Identifier& childType, const juce::ValueTree& blank)
+            {
+                juce::ValueTree out (oldList.getType());
+                for (int i = 0; i < kPads; ++i)
+                {
+                    int from = i < 8 ? i : -1;
+                    for (auto& [n, o] : keep) if (n == i) from = o;
+                    auto c = from >= 0 && from < oldList.getNumChildren() ? oldList.getChild (from).createCopy() : blank.createCopy();
+                    if (! c.hasType (childType)) c = blank.createCopy();
+                    out.appendChild (c, nullptr);
+                }
+                return out;
+            };
+            juce::ValueTree newPts ("Patterns");
+            for (const auto pt : pts)
+            {
+                auto np = remap (pt, "Row", juce::ValueTree ("Row").setProperty ("res", (int) Res::S16, nullptr));
+                np.copyPropertiesFrom (pt, nullptr);
+                newPts.appendChild (np, nullptr);
+            }
+            pts = newPts;
+            pads = remap (pads, "Pad", juce::ValueTree ("Pad"));
+        }
+        patternsFromTree (pts);
+        padsFromTree (pads);
         sequencer.selectSlot ((int) root.getProperty ("slot", 0), true);
     }
     juce::MessageManager::callAsync ([alive = std::weak_ptr<int> (lifetime), this]

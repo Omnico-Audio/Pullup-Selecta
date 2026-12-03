@@ -1,6 +1,6 @@
 # Pullup Selecta
 
-A 16-pad UK garage drum sampler and step sequencer, built with JUCE. It's a free VST3 for macOS (Apple Silicon first) and Windows.
+A 16-pad, drums-only UK garage sampler and step sequencer, built with JUCE. It's a free VST3 for macOS (Apple Silicon first) and Windows.
 
 **Status: Phase 1 (core plugin).** The sequencer, sampler, presets and state saving all work and are tested. The full Phase 2 feature set (Chop Composer, Ghost Notes, Rewind, drop macros, swing heatmap, send effects, sidechain duck, kit bank, undo, MIDI drag-out) is still to come. See the project spec for the roadmap.
 
@@ -9,17 +9,17 @@ A 16-pad UK garage drum sampler and step sequencer, built with JUCE. It's a free
 
 ## What's in Phase 1
 
-- **16 pads** in two banks, each loading one sample of up to 30 seconds (WAV, AIFF, FLAC, MP3, OGG) by drag and drop or the Load button. Longer files keep their first 30 seconds; the region picker comes in Phase 2.
+- **16 drum pads** in two banks. Bank A: kick, snare, rim, clap, closed and open hat, shaker, block. Bank B: kick 2, snare 2, high and low tom, conga, cowbell, ride, crash. Each loads one sample of up to 30 seconds (WAV, AIFF, FLAC, MP3, OGG) by drag and drop or the Load button. Longer files keep their first 30 seconds; the region picker comes in Phase 2.
 - **Host-synced, sample-accurate sequencing** at 840 ticks per beat, so triplets, quintuplets and septuplets land exactly. It has an internal clock for the standalone app or when the host is stopped.
-- **8 pattern slots**, lengths of 4 to 64 steps, and pattern switches queued to the end of the current pattern.
+- **8 patterns (A–H)**, each 4 to 64 steps. **Bar 1–4** buttons next to Length pick which bar you're editing; the bar under the playhead is tinted, and **Follow** keeps the view on it while playing. Switching patterns while playing waits for the end of the current one.
 - **Per-pad resolution**: 1/4, 1/8, 1/16, 1/32, plus 1/8, 1/16 and 1/32 triplets, quintuplets and septuplets. Each pad can also have its own **row loop length** for polymeter.
 - **Per-step settings**: velocity, accent, probability, ratchet (×1 to ×8), pitch, gate, nudge, condition (A:B, Fill, Not fill, First, Not first) and slice. **Parameter locks** cover tune, start, decay, cutoff, resonance and drive.
 - **Groove**: 10 templates plus the loaded preset's own swing, an amount control (0–150%), seeded humanize, and a **Skip** control that morphs a 4x4 kick toward 2-step.
-- **Fill**: hold it for an automatic snare roll into the next bar, or to play your own Fill steps.
+- **Fills**: a library of 30 fills (UK garage, house and drum and bass; simple, medium and complex), from rim stutters and open-hat lifts to tom descents, 8-bar snare builds and high-pass filter sweeps landing on a crash. Tap **Fill** to arm one; it ends on the next bar line. Pick a specific fill, a random one from a style, or your pattern's own Fill steps, and set **Auto fill** to play one every 4, 8 or 16 bars.
 - **Sound per pad**: tune, start and end, reverse, one-shot or gated playback, attack and decay, low-, high- or band-pass filter, drive, MPC60, SP-1200 and S950 style character modes, choke groups, slicing (even or by transients), level, pan and accent boost.
 - **Bus compressor** and master level.
 - **68 pattern presets** in 9 families, each with its origin, tempo, swing and density. Loading one can set the tempo and swing as well.
-- **Step brightness follows velocity**, so ghost notes read faint.
+- **Step brightness follows velocity**, so ghost notes read faint. The waveform is coloured by loudness, from sage for quiet parts to coral for the peaks.
 - **State is saved with your project**, including any samples you've loaded (embedded as 16-bit PCM).
 
 ## MIDI map
@@ -27,8 +27,8 @@ A 16-pad UK garage drum sampler and step sequencer, built with JUCE. It's a free
 | Notes | Action |
 | --- | --- |
 | C1–D#2 (36–51) | Trigger pads 1–16 |
-| C3–G3 (60–67) | Queue patterns 1–8 |
-| C4 (72) | Hold Fill |
+| C3–G3 (60–67) | Queue patterns A–H |
+| C4 (72) | Arm a fill |
 
 ## Editing in the plugin
 
@@ -40,10 +40,11 @@ A 16-pad UK garage drum sampler and step sequencer, built with JUCE. It's a free
 ## Project layout
 
 ```
-Source/engine/    Plain C++ (no JUCE): pattern model, presets, groove, sequencer, sampler, placeholder kit
+Source/engine/    Plain C++ (no JUCE): pattern model, presets, fills, groove, sequencer, sampler, placeholder kit
 Source/plugin/    JUCE processor (host sync, MIDI, state) and editor
 tests/            Engine tests and processor tests
-tools/            gen_presets.js regenerates Source/engine/PresetData.inc from the prototype's preset table
+tools/            gen_presets.js regenerates Source/engine/PresetData.inc from presets_source.js;
+                  EditorSnapshot renders the editor to a PNG (-DPS_BUILD_SNAPSHOT=ON)
 docs/             Build guides
 ```
 
@@ -58,6 +59,8 @@ cmake -B build -DPS_BUILD_PLUGIN=OFF && cmake --build build && ctest --test-dir 
 - The editor and audio thread share the pattern data under a lock that the audio thread only *tries* to take. If you edit at the exact moment a block is processed, that block's sequencing is skipped, which can drop a hit. Phase 2 moves to lock-free pattern updates.
 - Replacing a pad's sample can free the old audio on the audio thread. Phase 2 moves that release to a background thread.
 - No undo yet, no region picker for files longer than 30 seconds, and the placeholder sounds are synthesized stand-ins until the real kit lands.
+- Fills that call for reverb washes or stretched samples use what the plugin has today (filter sweeps, open-hat swells, crashes). Reverb arrives with the send effects in Phase 2.
+- Projects saved before the drums-only kit are migrated on load: Kick 2, Snare 2 and Perc 2 (now Conga) keep their steps and samples; the old melodic pads are dropped.
 - Only the VST3 and standalone builds are set up. AU is an option (`-DPS_BUILD_AU=ON`), and CLAP is planned once tested in Bitwig.
 
 ## Licensing

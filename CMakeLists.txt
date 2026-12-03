@@ -17,6 +17,7 @@ add_library(ps_engine STATIC
     Source/engine/Presets.cpp
     Source/engine/Sequencer.cpp
     Source/engine/Sampler.cpp
+    Source/engine/Fills.cpp
     Source/engine/PlaceholderKit.cpp)
 target_include_directories(ps_engine PUBLIC Source/engine)
 set_target_properties(ps_engine PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -101,4 +102,12 @@ if(PS_BUILD_PLUGIN AND PS_BUILD_TESTS)
     target_compile_definitions(ps_plugin_tests PRIVATE $<TARGET_PROPERTY:PullupSelecta,COMPILE_DEFINITIONS>)
     target_link_libraries(ps_plugin_tests PRIVATE PullupSelecta)
     add_test(NAME plugin COMMAND ps_plugin_tests)
+endif()
+
+option(PS_BUILD_SNAPSHOT "Build a tool that renders the editor to a PNG (for checking the layout without a DAW)" OFF)
+if(PS_BUILD_PLUGIN AND PS_BUILD_SNAPSHOT)
+    add_executable(ps_editor_snapshot tools/EditorSnapshot.cpp)
+    target_include_directories(ps_editor_snapshot PRIVATE $<TARGET_PROPERTY:PullupSelecta,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(ps_editor_snapshot PRIVATE $<TARGET_PROPERTY:PullupSelecta,COMPILE_DEFINITIONS>)
+    target_link_libraries(ps_editor_snapshot PRIVATE PullupSelecta)
 endif()

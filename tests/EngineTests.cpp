@@ -1,4 +1,5 @@
 // Engine tests: plain C++, no framework. Run with ctest or ./ps_engine_tests
+#include "../Source/engine/Fills.h"
 #include "../Source/engine/PlaceholderKit.h"
 #include "../Source/engine/Presets.h"
 #include "../Source/engine/Sampler.h"
@@ -75,8 +76,11 @@ static void testPresets()
     const auto& drill = presets()[(size_t) findPreset ("UK drill")].pattern;
     CHECK (drill.rows[4].res == Res::S16T);
     CHECK (presets()[(size_t) findPreset ("One-kick minimal")].density <= 1);
-    const auto& bass = presets()[0].pattern.rows[10].steps;
-    CHECK (bass.at (8).pitch == 3 && bass.at (11).pitch == -2);
+    // Drums only: nothing on the old melodic pads unless a preset uses the new Bank B drums
+    const auto& tribal = presets()[(size_t) findPreset ("Tribal garage")].pattern;
+    CHECK (! tribal.rows[Pad::TomHi].steps.empty() && ! tribal.rows[Pad::TomLo].steps.empty());
+    CHECK (presets()[0].pattern.rows[Pad::TomHi].steps.empty());
+    CHECK (placeholderSounds()[Pad::Crash].key == std::string ("crash"));
 }
 
 static void testStraightTiming()
@@ -159,15 +163,86 @@ static void testConditions()
     CHECK (t.size() == 3); // loops 0, 2 and 4 (the start of the fifth)
 }
 
+static int fillIndex (const char* name)
+{
+    for (size_t i = 0; i < fills().size(); ++i) if (fills()[i].name == name) return (int) i;
+    return -1;
+}
+
+static void testFillLibrary()
+{
+    CHECK (fills().size() == 30);
+    int perStyle[3] {};
+    for (auto& f : fills())
+    {
+        perStyle[f.style == "UK garage" ? 0 : f.style == "House" ? 1 : 2]++;
+        CHECK (f.length >= 4);
+        for (auto& h : f.hits) { CHECK (h.at >= 0 && h.at <= f.length); CHECK (h.pad >= 0 && h.pad < kPads); }
+    }
+    CHECK (perStyle[0] == 10 && perStyle[1] == 10 && perStyle[2] == 10);
+    CHECK (fillChoiceNames().size() == 35);
+}
+
+static void testFillArm()
+{
+    Rig r;
+    for (int i : { 0, 12 }) r.pats[0].rows[Pad::Kick].steps[i] = Step {};
+    r.pats[0].rows[Pad::Snare].steps[4] = Step {};
+    r.s.fillChoice = FirstFill + fillIndex ("Four 16th snares");
+    r.s.fillArm = true;
+    r.run (1.99);
+    CHECK (r.times (Pad::Snare).size() == 1 + 4);
+    CHECK (r.times (Pad::Kick).size() == 2);
+    const auto t = r.times (Pad::Snare);
+    if (t.size() == 5) CHECK_NEAR ((double) t[1], 12 * r.samples16(), 1.0);
+}
+
+static void testFillDeconstruction()
+{
+    Rig r;
+    for (int i : { 0, 4, 8, 12 }) r.pats[0].rows[Pad::Kick].steps[i] = Step {};
+    r.s.fillChoice = FirstFill + fillIndex ("Full bar deconstruction");
+    r.s.fillArm = true;
+    r.run (1.7);
+    CHECK (r.seq.fillPlaying.load());
+    const float hz = r.seq.busHighPassHz.load();
+    CHECK (hz > 200 && hz < 1200);
+    r.run (0.4, 512, r.bpm / 60.0 * 1.7);
+    CHECK (r.times (Pad::Kick).size() == 3 + 1);                  // beat 4 dropped, then the next downbeat
+    CHECK (r.times (Pad::Rim).size() == 8);                       // the rim roll
+    CHECK (r.times (Pad::Crash).size() == 1);
+    if (r.times (Pad::Crash).size() == 1) CHECK_NEAR ((double) r.times (Pad::Crash)[0], 2.0 * r.sr, 1.0);
+    CHECK (r.seq.busHighPassHz.load() == 0.0f);
+}
+
 static void testAutoFill()
 {
     Rig r;
-    r.pats[0].rows[0].steps[12] = Step {}; // kick on beat 4 gets muted by the fill
-    r.pats[0].rows[1].steps[4] = Step {};
-    r.s.fill = true;
-    r.run (1.99);
-    CHECK (r.times (0).empty());
-    CHECK (r.times (1).size() == 1 + 8); // backbeat plus a 1-1-2-4 roll
+    r.s.fillChoice = FirstFill + fillIndex ("Single extra clap");
+    r.s.autoFillEvery = 4;
+    r.run (16.1); // eight bars at 120 BPM
+    const auto t = r.times (Pad::Clap);
+    CHECK (t.size() == 2);
+    if (t.size() == 2)
+    {
+        CHECK_NEAR ((double) t[0], 62 * r.samples16() + 0.004 * r.sr, 1.0); // the 'and' of 4 in bar 4, 4 ms late
+        CHECK_NEAR ((double) t[1], 126 * r.samples16() + 0.004 * r.sr, 1.0);
+    }
+}
+
+static void testRandomStyle()
+{
+    Rig r;
+    r.s.fillChoice = RandomDnB;
+    double ppq = 0;
+    for (int i = 0; i < 12; ++i)
+    {
+        r.s.fillArm = true;  r.run (0.1, 512, ppq); ppq += 0.2;
+        r.s.fillArm = false; r.run (1.9, 512, ppq); ppq += 3.8;
+        const int idx = r.seq.lastFillIndex.load();
+        CHECK (idx >= 0);
+        if (idx >= 0) { CHECK (fills()[(size_t) idx].style == "Drum and bass"); CHECK (fills()[(size_t) idx].length <= 16); }
+    }
 }
 
 static void testSkip()
@@ -246,10 +321,12 @@ static void testSamplerRenders()
     for (int v = 0; v < 4; ++v)
     {
         s.allNotesOff();
-        s.params[8].vintage = (Vintage) v;
-        s.params[8].reverse = v % 2 == 1;
-        s.samples[8] = makeSampleSet (synthesizePlaceholder ("vox"), (Vintage) v, "vox");
-        TriggerEvent vx; vx.pad = 8; vx.velocity = 100; vx.hasStep = true; vx.stepIndex = 2;
+        s.params[3].vintage = (Vintage) v;
+        s.params[3].reverse = v % 2 == 1;
+        s.params[3].sliceOn = true;
+        s.params[3].sliceCount = 4;
+        s.samples[3] = makeSampleSet (synthesizePlaceholder ("clap"), (Vintage) v, "clap");
+        TriggerEvent vx; vx.pad = 3; vx.velocity = 100; vx.hasStep = true; vx.stepIndex = v % 2 ? 0 : 1;
         std::fill (L.begin(), L.end(), 0.f); std::fill (R.begin(), R.end(), 0.f);
         s.trigger (vx, 0);
         s.render (L.data(), R.data(), 4800);
@@ -268,7 +345,11 @@ int main()
     testPolymeter();
     testRatchetAndProbability();
     testConditions();
+    testFillLibrary();
+    testFillArm();
+    testFillDeconstruction();
     testAutoFill();
+    testRandomStyle();
     testSkip();
     testHostLoopJump();
     testPatternQueue();

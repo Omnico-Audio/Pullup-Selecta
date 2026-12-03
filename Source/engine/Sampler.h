@@ -24,7 +24,7 @@ enum class FilterType : int { LowPass, HighPass, BandPass };
 struct PadParams
 {
     std::string name;
-    int family = 0;        // 0 drums, 1 hats and perc, 2 vocal and melodic, 3 bass and FX
+    int family = 0;        // 0 kicks and snares, 1 hats and cymbals, 2 hand percussion, 3 toms
     float tune = 0;        // semitones
     float start = 0, end = 1;
     bool reverse = false;
@@ -66,6 +66,7 @@ public:
 
     float masterGain = 0.8f;
     bool busComp = true;
+    float busHighPassHz = 0; // fill sweeps: high-pass on the whole kit, 0 = off
 
     void trigger (const TriggerEvent& e, int offsetInBlock);
     void render (float* left, float* right, int numSamples);
@@ -76,7 +77,7 @@ private:
     {
         double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
         double z1[2] {}, z2[2] {};
-        void set (FilterType t, double freq, double q, double sr);
+        void set (FilterType t, double freq, double q, double sr, bool resetState = true);
         float process (float x, int ch)
         {
             const double y = b0 * x + z1[ch];
@@ -109,5 +110,7 @@ private:
     int64_t ageCounter = 0;
     std::array<Voice, 64> voices;
     double compEnv = 0;
+    Biquad busHp;
+    float busHpCurrent = 0;
 };
 } // namespace ps

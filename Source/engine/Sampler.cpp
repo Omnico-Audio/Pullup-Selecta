@@ -76,7 +76,7 @@ std::vector<double> slicePoints (const PadParams& p, const SampleSet& s)
     return v;
 }
 
-void Sampler::Biquad::set (FilterType t, double freq, double q, double rate)
+void Sampler::Biquad::set (FilterType t, double freq, double q, double rate, bool resetState)
 {
     freq = std::clamp (freq, 20.0, rate * 0.45);
     q = std::max (0.1, q);
@@ -91,7 +91,7 @@ void Sampler::Biquad::set (FilterType t, double freq, double q, double rate)
     const double a0 = 1 + alpha;
     b0 = nb0 / a0; b1 = nb1 / a0; b2 = nb2 / a0;
     a1 = -2 * cw / a0; a2 = (1 - alpha) / a0;
-    z1[0] = z1[1] = z2[0] = z2[1] = 0;
+    if (resetState) z1[0] = z1[1] = z2[0] = z2[1] = 0;
 }
 
 Sampler::Sampler() {}
@@ -243,6 +243,15 @@ void Sampler::render (float* L, float* R, int n)
         if (v.fadeAt >= 0) v.fadeAt = 0;
         if (! v.active) v.set.reset();
     }
+
+    // Fill sweep: a high-pass on the whole kit. Coefficients update once per block without resetting state.
+    if (busHighPassHz > 0)
+    {
+        busHp.set (FilterType::HighPass, busHighPassHz, 0.9, sr, busHpCurrent <= 0);
+        busHpCurrent = busHighPassHz;
+        for (int i = 0; i < n; ++i) { L[i] = busHp.process (L[i], 0); R[i] = busHp.process (R[i], 1); }
+    }
+    else busHpCurrent = 0;
 
     // Bus compressor (threshold -14 dB, ratio 3:1, 10 ms attack, 150 ms release) and master gain.
     const double att = std::exp (-1.0 / (0.010 * sr)), rel = std::exp (-1.0 / (0.150 * sr));

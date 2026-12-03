@@ -1,5 +1,6 @@
 #pragma once
 // Pullup Selecta — sample-accurate step sequencer. Plain C++, no JUCE dependency.
+#include "Fills.h"
 #include "Groove.h"
 #include "Model.h"
 #include <array>
@@ -30,7 +31,9 @@ struct SeqSettings
     double humanize = 0.15;      // 0..1
     uint32_t seed = 1;
     double skip = 0;             // 0..1, morphs a 4x4 kick on pad 1 toward 2-step
-    bool fill = false;
+    bool fillArm = false;        // rising edge arms a fill that ends on the next bar line
+    int fillChoice = 0;          // FillChoice: random style, the pattern's own Fill steps, or a specific fill
+    int autoFillEvery = 0;       // 0 = off, else a fill ends every N bars
 };
 
 struct TriggerEvent
@@ -40,7 +43,7 @@ struct TriggerEvent
     float velocity = 100;   // 1..127
     double stepSeconds = 0; // duration of one (ratcheted) step, for gated pads
     int stepIndex = 0;
-    bool hasStep = false;   // false for auto-fill hits and live MIDI
+    bool hasStep = false;   // false for live MIDI
     Step step;
 };
 
@@ -74,12 +77,26 @@ public:
     /** Step under the playhead per row, -1 when stopped. Safe to read from the UI thread. */
     std::array<std::atomic<int>, kPads> playhead;
     std::atomic<bool> running { false };
+    std::atomic<bool> fillArmed { false }, fillPlaying { false };
+    std::atomic<int> playingBar { -1 };       // bar of the pattern under the playhead, -1 when stopped
+    std::atomic<int> lastFillIndex { -1 };    // index into fills() of the fill playing or last played
+    std::atomic<float> busHighPassHz { 0 };   // high-pass sweep for the kit bus, 0 = off
 
 private:
     void scheduleTick (int64_t tick, double sampleTime, double samplesPerTick,
                        const std::array<PadFlags, kPads>& pads, const SeqSettings& s);
     void push (const TriggerEvent& e);
     void updatePlayheads (int64_t tick);
+    int pickFill (int choice, double maxLength);
+    void startFill (int fillIndex, int64_t startTick, int64_t endTick);
+
+    struct ActiveFill
+    {
+        int index = -1;       // into fills(), or -1 for "the pattern's own Fill steps" only
+        int64_t start = 0, end = 0;
+        bool scheduled = false;
+    } fill;
+    int autoPick = -2;        // fill chosen for the current auto phrase (-2 = not chosen yet)
 
     std::array<Pattern, kSlots>* patterns = nullptr;
     std::vector<GrooveTemplate> grooveList;
@@ -90,7 +107,7 @@ private:
     int64_t nextTick = 0;
     int64_t patternStartTick = 0;
     double expectedTick = 0;
-    bool wasRunning = false, lastFill = false, fillAuto = true;
+    bool wasRunning = false, lastArm = false;
     uint32_t probState = 0x9E3779B9u;
 
     std::vector<TriggerEvent> queue; // sorted by sample time

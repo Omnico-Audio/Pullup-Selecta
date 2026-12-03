@@ -94,13 +94,15 @@ private:
     // top bar
     juce::TextButton playB { "Play" }, fillB { "Fill" }, prevPreset { juce::String::fromUTF8 ("\xe2\x96\xb2") }, nextPreset { juce::String::fromUTF8 ("\xe2\x96\xbc") }, reseedB { "Reseed" };
     juce::Slider bpm, grooveAmt, humanize, skip, master;
-    juce::Label bpmL, grooveAmtL, humanizeL, skipL, masterL, hostL;
+    juce::Label bpmL, grooveAmtL, humanizeL, skipL, masterL, hostL, patternL, barL;
     std::array<juce::TextButton, ps::kSlots> slots;
     std::array<juce::TextButton, 4> pages;
-    juce::ComboBox lengthBox, grooveBox, presetBox;
-    juce::ToggleButton feelT { "Set tempo and swing" }, compT { "Bus comp" };
+    juce::ComboBox lengthBox, grooveBox, presetBox, fillBox, autoFillBox;
+    juce::ToggleButton feelT { "Set tempo and swing" }, compT { "Bus comp" }, followT { "Follow" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> grooveAmtA, humanizeA, skipA, masterA;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> grooveA;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> grooveA, fillA, autoFillA;
+    int lastFillShown = -1;
+    bool wasFillPlaying = false;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> compA;
 
     GridView grid { *this };
