@@ -62,6 +62,11 @@ public:
 
     /** Loads an audio file onto a pad. Returns an empty string on success, else a message for the user. */
     juce::String loadSampleFile (int pad, const juce::File& file);
+    /** Loads several files (and the audio files inside any folders) onto consecutive pads from `startPad`,
+        in natural filename order. Returns a summary for the user. */
+    juce::String loadSampleFiles (int startPad, const juce::Array<juce::File>& items);
+    /** Expands folders to the audio files inside them and drops anything that isn't audio, sorted by name. */
+    juce::Array<juce::File> audioFilesIn (const juce::Array<juce::File>& items, int& ignored);
     void restorePlaceholder (int pad);
     void setVintage (int pad, ps::Vintage v);
     void loadPreset (int presetIndex, bool setTempoAndSwing);

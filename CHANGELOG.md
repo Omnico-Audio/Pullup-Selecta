@@ -4,6 +4,15 @@ Each version installs as its own plugin, named with its version (for example **P
 
 Downloads: the repo's **Releases** page has a zip for each version, containing the VST3 and the standalone app.
 
+## 1.2 — load a whole kit at once
+
+Plugin name `Pullup Selecta 1.2` · plugin code `Ps12` · bundle ID `com.omnicoaudio.pullupselecta.v1-2`
+
+- **Drop up to 16 samples at once.** They fill consecutive pads, starting from the row you drop them on, in filename order (numbers sort naturally, so "2 Snare" comes before "10 Ride"). Several files dropped outside the rows fill the set from pad 1.
+- **Drop a folder** to load the audio files inside it, such as a sample-pack folder. Files that aren't audio are skipped.
+- **Load sample…** now accepts several files or a folder.
+- A summary shows what loaded where, how many files didn't fit, and any that couldn't be read or were trimmed to 30 seconds.
+
 ## 1.1 — drums only, fill library
 
 Plugin name `Pullup Selecta 1.1` · plugin code `Ps11` · bundle ID `com.omnicoaudio.pullupselecta.v1-1`

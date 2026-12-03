@@ -205,6 +205,63 @@ juce::String PullupSelectaProcessor::loadSampleFile (int pad, const juce::File& 
     return total > frames ? file.getFileName() + " is longer than 30 seconds, so only the first 30 seconds were kept." : juce::String();
 }
 
+juce::Array<juce::File> PullupSelectaProcessor::audioFilesIn (const juce::Array<juce::File>& items, int& ignored)
+{
+    juce::Array<juce::File> out;
+    ignored = 0;
+    auto isAudio = [this] (const juce::File& f) { return formats.findFormatForFileExtension (f.getFileExtension()) != nullptr; };
+    for (const auto& item : items)
+    {
+        if (item.isDirectory())
+        {
+            for (const auto& f : item.findChildFiles (juce::File::findFiles, false, "*", juce::File::FollowSymlinks::no))
+            {
+                if (f.getFileName().startsWithChar ('.')) continue;
+                if (isAudio (f)) out.add (f); else ++ignored;
+            }
+        }
+        else if (item.existsAsFile() && isAudio (item)) out.add (item);
+        else ++ignored;
+    }
+    struct NaturalOrder
+    {
+        static int compareElements (const juce::File& a, const juce::File& b) { return a.getFileName().compareNatural (b.getFileName()); }
+    } order;
+    out.sort (order, true);
+    return out;
+}
+
+juce::String PullupSelectaProcessor::loadSampleFiles (int startPad, const juce::Array<juce::File>& items)
+{
+    int ignored = 0;
+    const auto files = audioFilesIn (items, ignored);
+    if (files.isEmpty()) return "No audio files found. Try WAV, AIFF, FLAC, MP3 or OGG.";
+
+    startPad = juce::jlimit (0, kPads - 1, startPad);
+    int pad = startPad, loaded = 0, failed = 0;
+    juce::StringArray notes; // unreadable files, and files trimmed to 30 seconds
+    for (const auto& f : files)
+    {
+        if (pad >= kPads) break;
+        const auto msg = loadSampleFile (pad, f);
+        const bool ok = msg.isEmpty() || msg.contains ("longer than 30 seconds");
+        if (ok) { ++loaded; ++pad; } else ++failed;
+        if (msg.isNotEmpty()) notes.add (msg);
+    }
+    const auto& problems = notes;
+    const int leftOver = files.size() - loaded - failed;
+
+    juce::String out;
+    if (loaded == 1) out << "Loaded " << files.getFirst().getFileName() << " onto pad " << startPad + 1 << ".";
+    else if (loaded > 1) out << "Loaded " << loaded << " samples onto pads " << startPad + 1 << "-" << startPad + loaded << ".";
+    if (leftOver > 0)
+        out << " " << leftOver << (leftOver == 1 ? " file didn't" : " files didn't") << " fit"
+            << (startPad > 0 ? ": drop onto pad 1 to use all 16." : ": there are 16 pads.");
+    if (! problems.isEmpty()) out << " " << problems[0] << (problems.size() > 1 ? " (+" + juce::String (problems.size() - 1) + " more)" : juce::String());
+    if (ignored > 0) out << " Skipped " << ignored << (ignored == 1 ? " item that isn't audio." : " items that aren't audio.");
+    return out.trim();
+}
+
 void PullupSelectaProcessor::restorePlaceholder (int pad)
 {
     const auto& s = placeholderSounds()[(size_t) pad];

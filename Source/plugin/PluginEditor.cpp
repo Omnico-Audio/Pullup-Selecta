@@ -527,6 +527,8 @@ void PullupSelectaEditor::buildPanel()
     addAndMakeVisible (panelTitle);
     message.setColour (juce::Label::textColourId, Col::gold2);
     message.setFont (juce::FontOptions (13.f));
+    message.setMinimumHorizontalScale (0.6f); // long load summaries squeeze rather than truncate
+    message.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (message);
     lockInfo.setColour (juce::Label::textColourId, Col::mute);
     lockInfo.setFont (juce::FontOptions (12.f));
@@ -589,15 +591,16 @@ void PullupSelectaEditor::buildPanel()
     for (auto* b : { &loadB, &resetB, &clearLocksB, &deleteB }) addChildComponent (b);
     loadB.onClick = [this]
     {
-        chooser = std::make_unique<juce::FileChooser> ("Load a sample onto " + juce::String (proc.sampler.params[(size_t) selPad].name), juce::File(),
-                                                       proc.formats.getWildcardForAllFormats());
-        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this] (const juce::FileChooser& fc)
+        chooser = std::make_unique<juce::FileChooser> ("Load samples starting at " + juce::String (proc.sampler.params[(size_t) selPad].name)
+                                                           + " (pick several files or a folder to fill the following pads)",
+                                                       juce::File(), proc.formats.getWildcardForAllFormats());
+        const int flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
+                        | juce::FileBrowserComponent::canSelectDirectories | juce::FileBrowserComponent::canSelectMultipleItems;
+        chooser->launchAsync (flags, [this] (const juce::FileChooser& fc)
         {
-            const auto f = fc.getResult();
-            if (! f.existsAsFile()) return;
-            const auto msg = proc.loadSampleFile (selPad, f);
-            refreshAll();
-            showMessage (msg.isEmpty() ? "Loaded " + f.getFileName() + " onto pad " + juce::String (selPad + 1) : msg);
+            const auto picked = fc.getResults();
+            if (picked.isEmpty()) return;
+            loadFiles (selPad, picked);
         });
     };
     resetB.onClick = [this] { proc.restorePlaceholder (selPad); refreshAll(); };
@@ -837,17 +840,26 @@ void PullupSelectaEditor::showMessage (const juce::String& m)
     messageTicks = 30 * 5;
 }
 
-void PullupSelectaEditor::filesDropped (const juce::StringArray& files, int x, int y)
+void PullupSelectaEditor::filesDropped (const juce::StringArray& paths, int x, int y)
 {
     juce::ignoreUnused (x);
+    juce::Array<juce::File> items;
+    for (const auto& p : paths) items.add (juce::File (p));
+    if (items.isEmpty()) return;
+    // Drop on a row to start there. Several files dropped outside the rows fill the set from pad 1.
     const int r = grid.rowAt (y - grid.getY());
-    const int pad = r >= 0 ? r : selPad;
-    if (files.isEmpty()) return;
-    const auto msg = proc.loadSampleFile (pad, juce::File (files[0]));
-    selPad = pad;
+    const bool several = items.size() > 1 || items.getFirst().isDirectory();
+    loadFiles (r >= 0 ? r : (several ? 0 : selPad), items);
+}
+
+void PullupSelectaEditor::loadFiles (int startPad, const juce::Array<juce::File>& items)
+{
+    const auto msg = proc.loadSampleFiles (startPad, items);
+    selPad = startPad;
     selStep = -1;
     refreshAll();
-    showMessage (msg.isEmpty() ? "Loaded " + juce::File (files[0]).getFileName() + " onto pad " + juce::String (pad + 1) : msg);
+    showMessage (msg);
+    messageTicks = 30 * 10; // longer summaries stay up a little longer
 }
 
 void PullupSelectaEditor::timerCallback()

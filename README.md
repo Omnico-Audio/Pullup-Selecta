@@ -47,7 +47,7 @@ Pushing a `vx.y.0` tag from your own machine works too: CI then creates the rele
 - Click a step to turn it on or off. **Right-click** (or Alt-click) a step to select it and open the Step tab.
 - With a step selected, turning Tune, Start, Decay, Cutoff, Resonance or Drive on the Pad tab **locks** that value to the step. The knob label turns gold, and the step shows a dot.
 - Click a pad name to select it and hear it.
-- Drop an audio file onto a row to load it onto that pad.
+- Drop an audio file onto a row to load it onto that pad. Drop **several files or a folder** (up to 16 samples) to fill consecutive pads from that row, in filename order. Dropped outside the rows, they fill the set from pad 1. **Load sample…** takes several files or a folder too.
 
 ## Project layout
 

@@ -127,6 +127,32 @@ int main()
         CHECK (m.patterns[0].preset == q.patterns[0].preset);
     }
 
+    // Several files and folders: consecutive pads, natural filename order
+    {
+        auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ps_multi");
+        dir.deleteRecursively();
+        dir.createDirectory();
+        for (int i = 1; i <= 18; ++i) tmp.copyFileTo (dir.getChildFile ("Hit " + juce::String (i) + ".wav"));
+        dir.getChildFile ("notes.txt").replaceWithText ("not audio");
+
+        PullupSelectaProcessor m;
+        const auto msg = m.loadSampleFiles (0, { dir });
+        CHECK (m.sampler.params[0].name == "Hit 1");
+        CHECK (m.sampler.params[1].name == "Hit 2");    // natural order: 2 before 10
+        CHECK (m.sampler.params[9].name == "Hit 10");
+        CHECK (m.sampler.params[15].name == "Hit 16");
+        CHECK (msg.contains ("16 samples onto pads 1-16"));
+        CHECK (msg.contains ("2 files didn't fit"));
+        CHECK (msg.contains ("Skipped 1 item"));
+
+        PullupSelectaProcessor n;
+        const auto msg2 = n.loadSampleFiles (14, { dir.getChildFile ("Hit 3.wav"), dir.getChildFile ("Hit 1.wav"), dir.getChildFile ("Hit 2.wav") });
+        CHECK (n.sampler.params[14].name == "Hit 1" && n.sampler.params[15].name == "Hit 2");
+        CHECK (n.sampler.params[13].name == "Cowbell"); // untouched
+        CHECK (msg2.contains ("drop onto pad 1"));
+        dir.deleteRecursively();
+    }
+
     tmp.deleteFile();
     std::printf ("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

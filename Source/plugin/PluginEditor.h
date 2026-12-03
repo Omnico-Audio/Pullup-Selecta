@@ -78,6 +78,7 @@ public:
     void refreshAll();
     void refreshPanel();
     void showMessage (const juce::String&);
+    void loadFiles (int startPad, const juce::Array<juce::File>& items);
 
 private:
     void timerCallback() override;
