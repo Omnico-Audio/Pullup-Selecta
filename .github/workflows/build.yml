@@ -5,6 +5,8 @@ on:
     branches: ['**']
     tags: ['v*']
   pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -34,14 +36,18 @@ jobs:
         with:
           name: PullupSelecta-${{ env.PS_VERSION }}-macOS-arm64
           path: dist/Pullup Selecta ${{ env.PS_VERSION }}
-      - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Attach to release
+        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes=$(awk -v v="## $PS_VERSION" '$0 ~ "^## " { p = index($0, v) == 1 } p' CHANGELOG.md)
-          gh release create "$GITHUB_REF_NAME" "dist/PullupSelecta-$PS_VERSION-macOS-arm64.zip" \
-            --title "Pullup Selecta $PS_VERSION" --notes "$notes"
+          zip="dist/PullupSelecta-$PS_VERSION-macOS-arm64.zip"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$zip" --clobber
+          else
+            notes=$(awk -v v="## $PS_VERSION" '$0 ~ "^## " { p = index($0, v) == 1 } p' CHANGELOG.md)
+            gh release create "$GITHUB_REF_NAME" "$zip" --title "Pullup Selecta $PS_VERSION" --notes "$notes"
+          fi
 
   engine:
     name: Engine tests (Linux)

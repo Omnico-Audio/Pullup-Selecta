@@ -11,7 +11,13 @@ A 16-pad, drums-only UK garage sampler and step sequencer, built with JUCE. It's
 
 Every release is named with its version (**Pullup Selecta 1.1**, **1.2** and so on) and installs as its own plugin with its own ID, so versions sit side by side in your DAW instead of overwriting each other. Download them from the **Releases** page. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
 
-To cut a release, bump `project(PullupSelecta VERSION x.y.0)` in `CMakeLists.txt`, add a `## x.y` section to the changelog, then push a tag `vx.y.0`. CI builds, tests and publishes the release. The plugin name, plugin code (`Ps` + major + minor) and bundle ID all follow from the version.
+To cut a release:
+
+1. Bump `project(PullupSelecta VERSION x.y.0)` in `CMakeLists.txt` and add a `## x.y` section to [CHANGELOG.md](CHANGELOG.md). The plugin name, plugin code (`Ps` + major + minor) and bundle ID all follow from the version.
+2. On GitHub, open **Releases** → **Draft a new release**. Type the tag `vx.y.0` (choose "Create new tag"), pick the branch as the target, set the title to `Pullup Selecta x.y`, paste the changelog section and click **Publish release**.
+3. CI builds and tests that commit on an Apple Silicon Mac and attaches `PullupSelecta-x.y-macOS-arm64.zip` to the release within a few minutes.
+
+Pushing a `vx.y.0` tag from your own machine works too: CI then creates the release itself.
 
 ## What's in Phase 1
 
