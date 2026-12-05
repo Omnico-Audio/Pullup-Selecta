@@ -64,13 +64,18 @@ struct Rig
 
 static void testPresets()
 {
-    CHECK (presets().size() == 68);
+    CHECK (presets().size() == 83);
     const int i = findPreset ("2-step garage");
     CHECK (i == 0);
     const auto& k = presets()[(size_t) i].pattern.rows[0].steps;
     CHECK (k.size() == 2 && k.count (0) && k.count (10));
     CHECK (k.at (0).accent);
-    CHECK (presetFamilies().size() == 9);
+    CHECK (presetFamilies().size() == 10);
+    int jungle = 0, dnb = 0;
+    for (auto& p : presets()) { jungle += std::string (p.def.family) == "Jungle"; dnb += std::string (p.def.family) == "Drum and bass"; }
+    CHECK (jungle == 9 && dnb == 11);
+    CHECK (presets()[(size_t) findPreset ("Amen jungle")].pattern.length16 == 32);
+    CHECK (presets()[(size_t) findPreset ("Breakcore")].pattern.rows[Pad::ClosedHat].res == Res::T32);
     const auto& poly = presets()[(size_t) findPreset ("Polymeter 16/15/13/11")].pattern;
     CHECK (poly.rows[4].loopLength == 15 && poly.rows[6].loopLength == 13 && poly.rows[7].loopLength == 11);
     const auto& drill = presets()[(size_t) findPreset ("UK drill")].pattern;

@@ -1,0 +1,360 @@
+[
+  {
+    "name": "2-step garage",
+    "origin": "London, late 1990s",
+    "originCorrected": false,
+    "popularisedBy": "Todd Edwards' cut-ups, MJ Cole, Dem 2, Locked On, Dreem Teem, Ayia Napa",
+    "keyRecord": "MJ Cole - Sincere (1998)",
+    "note": "Reynolds ties 2-step to London pirates such as Freek and Chicago FM; producers dropped kicks from the 4/4 bar.",
+    "sources": [
+      {
+        "title": "Simon Reynolds, 2-step garage feature for The Wire (April 1999), reposted on Bring the Noise blog",
+        "url": "https://bringthenoisesimonreynolds.blogspot.com/2008/02"
+      },
+      {
+        "title": "Steve Goodman (Kode9), '21st Century Skank: The Haunting of UK Garage' (Deuce, 2001), fabric Hyperdub Archive",
+        "url": "https://fabriclondon.com/posts/hyperdub-archive-21st-century-skank-the-haunting-of-uk-garage-2001"
+      },
+      {
+        "title": "Red Bull Music Academy Daily: Dreem Teem on the Birth of UK Garage",
+        "url": "https://daily.redbullmusicacademy.com/2018/01/dreem-teem-interview"
+      }
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Speed garage",
+    "origin": "London, mid-1990s",
+    "originCorrected": false,
+    "popularisedBy": "Armand Van Helden, Double 99, 187 Lockdown, Dreem Teem, Sunday scene, Kool FM",
+    "keyRecord": "Double 99 - Ripgroove (1997)",
+    "note": "Pitched-up US garage dubs on London's Sunday after-hours scene; Mixmag-era label for the 1996-98 4/4 sound before 2-step.",
+    "sources": [
+      {
+        "title": "DJ Mag: How Double 99's 'Ripgroove' lit the fuse for speed garage in the UK",
+        "url": "https://www.djmag.com/features/how-double-99s-ripgroove-lit-fuse-speed-garage-uk"
+      },
+      {
+        "title": "Red Bull Music Academy Daily: Dreem Teem on the Birth of UK Garage",
+        "url": "https://daily.redbullmusicacademy.com/2018/01/dreem-teem-interview"
+      },
+      {
+        "title": "Mixmag: The 15 best speed garage records released in '97 and '98",
+        "url": "https://mixmag.net/feature/the-15-best-speed-garage-records-released-in-97-and-98"
+      }
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Bassline garage",
+    "origin": "Sheffield's Niche club, late 1990s to 2000s",
+    "originCorrected": true,
+    "popularisedBy": "Niche residents Jamie Duggan and Shaun Banger Scott, Big Ang, DJ Q, T2",
+    "keyRecord": "T2 feat. Jodie Aysha - Heartbroken (2007)",
+    "note": "Grew from speed garage at Niche from c.1997, spreading across Yorkshire (Leeds, Bradford) and Birmingham; chart peak 2007.",
+    "sources": [
+      {
+        "title": "DJ Mag: A history of bassline",
+        "url": "https://direct.djmag.com/features/history-bassline"
+      },
+      {
+        "title": "Red Bull Music Academy Daily: Nightclubbing: Sheffield's Niche",
+        "url": "https://daily.redbullmusicacademy.com/2015/09/nightclubbing-niche/"
+      }
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "4x4 garage",
+    "origin": "London, mid-1990s",
+    "originCorrected": false,
+    "popularisedBy": "Grant Nelson, Tuff Jam, Todd Edwards' US influence, Dreem Teem, London Underground pirate",
+    "keyRecord": "M Dubs - Over Here (1998)",
+    "note": "The four-to-the-floor strand of UK garage, built on pitched-up US garage, that preceded 2-step's rise.",
+    "sources": [
+      {
+        "title": "Red Bull Music Academy Daily: Dreem Teem on the Birth of UK Garage",
+        "url": "https://daily.redbullmusicacademy.com/2018/01/dreem-teem-interview"
+      },
+      {
+        "title": "Dazed: The Dazed guide to UK garage",
+        "url": "https://www.dazeddigital.com/music/article/18418/1/the-da-zed-guide-to-uk-garage"
+      },
+      {
+        "title": "Mixmag: The 40 best UK garage tracks released in the 90s and 00s",
+        "url": "https://mixmag.net/feature/40-best-uk-garage-tracks-released-90s-00s"
+      }
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Organ garage",
+    "origin": "Descriptive term, not a genre",
+    "originCorrected": true,
+    "popularisedBy": "Lineage: gospel-tinged New Jersey garage (Zanzibar, Tony Humphries, Blaze) via London's sped-up dubs",
+    "keyRecord": "Scott Garcia feat. MC Styles - A London Thing (1997)",
+    "note": "'Organ garage' is not an attested genre name; the Jersey sound dates from the mid-1980s, and UK records added organ stabs.",
+    "sources": [
+      {
+        "title": "Mixmag: The 20 best New Jersey house records",
+        "url": "https://mixmag.net/feature/best-new-jersey-house-records"
+      },
+      {
+        "title": "Red Bull Music Academy Daily: Nightclubbing: Zanzibar, An Oral History",
+        "url": "https://daily.redbullmusicacademy.com/2015/02/nightclubbing-zanzibar-oral-history"
+      },
+      {
+        "title": "DJ Mag: How Scott Garcia's 'A London Thing' became an era-defining UKG anthem",
+        "url": "https://www.djmag.com/features/how-scott-garcias-london-thing-became-era-defining-ukg-anthem"
+      }
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Future garage",
+    "origin": "London, late 2000s",
+    "originCorrected": false,
+    "popularisedBy": "Burial's Untrue, Spatial, 2562, Ramadanman, Martyn and the online Future Garage Forum",
+    "keyRecord": "Burial - Untrue (2007)",
+    "note": "Term first used for a 2003 Oris Jay and J Da Flex mix CD; Joe Muggs revived it in a 2008 review.",
+    "sources": [
+      {
+        "title": "Red Bull Music Academy Daily (Joe Muggs): Opinion: The Death Of The Real Genre?",
+        "url": "https://daily.redbullmusicacademy.com/2011/02/the-death-of-the-real-genre"
+      },
+      {
+        "title": "The Skinny: Burial - Untrue review (2007)",
+        "url": "https://www.theskinny.co.uk/clubs/reviews/burial-untrue"
+      }
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "3-step garage",
+    "origin": "Descriptive term, not a genre",
+    "originCorrected": true,
+    "popularisedBy": "No single originator; derives from 2-step's broken kick patterns",
+    "keyRecord": null,
+    "note": "Not to be confused with South African 3-Step, an Afro house offshoot pioneered by Thakzin in the early 2020s.",
+    "sources": [
+      {
+        "title": "Attack Magazine: Beat Dissected - 2-step UK garage",
+        "url": "https://www.attackmagazine.com/?p=140004"
+      },
+      {
+        "title": "Mixmag: 3-Step - why Afro house's latest evolution is more than a sound",
+        "url": "https://mixmag.net/feature/3-step-afro-houses-evolution-movement-africa-unity"
+      }
+    ],
+    "confidence": "low"
+  },
+  {
+    "name": "UK funky",
+    "origin": "London, mid-to-late 2000s",
+    "originCorrected": true,
+    "popularisedBy": "Marcus Nasty, Apple, Roska, Crazy Cousinz, Supa D, Rinse FM and Deja Vu FM",
+    "keyRecord": "Kyla - Do You Mind (Crazy Cousinz remix) (2008)",
+    "note": "Emerged c.2006 from house, broken beat, soca, Afro and tribal house; Apple's 'Dutty Dance' (2005) is often cited first.",
+    "sources": [
+      {
+        "title": "Simon Reynolds, 'The History of Our World: The Hardcore Continuum Debate', Dancecult 1(2), 2010",
+        "url": "https://distantreader.org/stacks/journals/dancecult/dancecult-289.pdf"
+      },
+      {
+        "title": "DJ Mag: UK funky isn't back, it never left",
+        "url": "https://djmag.com/longreads/uk-funky-isn-t-back-it-never-left"
+      },
+      {
+        "title": "The Guardian: Broken beat meets tribal house - now that's what I call funky (via inkl)",
+        "url": "https://www.inkl.com/news/broken-beat-meets-tribal-house-now-that-s-what-i-call-funky"
+      }
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Tribal garage",
+    "origin": "Descriptive term, not a genre",
+    "originCorrected": true,
+    "popularisedBy": "Lineage: tribal house and African percussion via UK funky; Roska blends funky, garage, tribal",
+    "keyRecord": null,
+    "note": "No source attests 'tribal garage' as a genre; tribal percussion entered the garage lineage mainly through UK funky (c.2006-10).",
+    "sources": [
+      {
+        "title": "Simon Reynolds, 'The History of Our World: The Hardcore Continuum Debate', Dancecult 1(2), 2010",
+        "url": "https://distantreader.org/stacks/journals/dancecult/dancecult-289.pdf"
+      },
+      {
+        "title": "The Guardian: Broken beat meets tribal house - now that's what I call funky (via inkl)",
+        "url": "https://www.inkl.com/news/broken-beat-meets-tribal-house-now-that-s-what-i-call-funky"
+      },
+      {
+        "title": "Rinse FM: Roska show page",
+        "url": "https://www.rinse.fm/shows/roska"
+      }
+    ],
+    "confidence": "low"
+  },
+  {
+    "name": "Minimal 2-step",
+    "origin": "Descriptive term, not a genre",
+    "originCorrected": true,
+    "popularisedBy": "Derives from 2-step; sparse 'nu-dark swing' of El-B and the Ghost label",
+    "keyRecord": "El-B - El-Brand (Vocal Mix) (2000)",
+    "note": "Goodman (2001) describes dark 2-step with woodblocks, rimshots and often completely snareless drum patterns.",
+    "sources": [
+      {
+        "title": "Steve Goodman (Kode9), '21st Century Skank: The Haunting of UK Garage' (Deuce, 2001), fabric Hyperdub Archive",
+        "url": "https://fabriclondon.com/posts/hyperdub-archive-21st-century-skank-the-haunting-of-uk-garage-2001"
+      },
+      {
+        "title": "Mixmag: The 40 best UK garage tracks released in the 90s and 00s",
+        "url": "https://mixmag.net/feature/40-best-uk-garage-tracks-released-90s-00s"
+      }
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Skeletal garage",
+    "origin": "Descriptive term, not a genre",
+    "originCorrected": true,
+    "popularisedBy": "Dark 2-step into early dubstep: El-B, Horsepower Productions, Big Apple Records, FWD>>",
+    "keyRecord": null,
+    "note": "Kode9 recalls early tracks with 'one snare an hour, one hi-hat every two hours, loads of sub in between'.",
+    "sources": [
+      {
+        "title": "VICE: An oral history of dubstep (Lauren Martin)",
+        "url": "https://www.vice.com/en/article/an-oral-history-of-dubstep-vice-lauren-martin-610"
+      },
+      {
+        "title": "Steve Goodman (Kode9), '21st Century Skank: The Haunting of UK Garage' (Deuce, 2001), fabric Hyperdub Archive",
+        "url": "https://fabriclondon.com/posts/hyperdub-archive-21st-century-skank-the-haunting-of-uk-garage-2001"
+      }
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Stripped-back 2-step",
+    "origin": "Descriptive term, not a genre",
+    "originCorrected": true,
+    "popularisedBy": "No single originator; derives from 2-step's kick-and-rimshot skeleton",
+    "keyRecord": null,
+    "note": "2-step grooves are driven mainly by kick and rimshot, so stripping back keeps those and removes the shakers and fills.",
+    "sources": [
+      {
+        "title": "Attack Magazine: Beat Dissected - 2-step UK garage",
+        "url": "https://www.attackmagazine.com/?p=140004"
+      },
+      {
+        "title": "Steve Goodman (Kode9), '21st Century Skank: The Haunting of UK Garage' (Deuce, 2001), fabric Hyperdub Archive",
+        "url": "https://fabriclondon.com/posts/hyperdub-archive-21st-century-skank-the-haunting-of-uk-garage-2001"
+      }
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "One-kick minimal",
+    "origin": "Descriptive term, not a genre",
+    "originCorrected": true,
+    "popularisedBy": "No single originator; extends 2-step's practice of dropping kicks from the bar",
+    "keyRecord": null,
+    "note": "'1-step' is not an attested genre name; no source found using it for garage.",
+    "sources": [
+      {
+        "title": "Steve Goodman (Kode9), '21st Century Skank: The Haunting of UK Garage' (Deuce, 2001), fabric Hyperdub Archive",
+        "url": "https://fabriclondon.com/posts/hyperdub-archive-21st-century-skank-the-haunting-of-uk-garage-2001"
+      },
+      {
+        "title": "Attack Magazine: Beat Dissected - 2-step UK garage",
+        "url": "https://www.attackmagazine.com/?p=140004"
+      }
+    ],
+    "confidence": "low"
+  },
+  {
+    "name": "Minimal bassline",
+    "origin": "Descriptive term, not a genre",
+    "originCorrected": true,
+    "popularisedBy": "No single originator; derives from Sheffield/Niche bassline",
+    "keyRecord": null,
+    "note": "Bassline itself came from speed garage at Sheffield's Niche; no source documents a distinct minimal strand.",
+    "sources": [
+      {
+        "title": "DJ Mag: A history of bassline",
+        "url": "https://direct.djmag.com/features/history-bassline"
+      }
+    ],
+    "confidence": "low"
+  },
+  {
+    "name": "Dub garage",
+    "origin": "Descriptive term, not a genre",
+    "originCorrected": true,
+    "popularisedBy": "Dub-leaning dark garage: Horsepower Productions, El-B, Tempa, Big Apple Records",
+    "keyRecord": null,
+    "note": "This dub-inflected 2-step was what Ammunition's circle named 'dubstep' around 2001-02: 'like 2-step, but it's got dub in it'.",
+    "sources": [
+      {
+        "title": "VICE: An oral history of dubstep (Lauren Martin)",
+        "url": "https://www.vice.com/en/article/an-oral-history-of-dubstep-vice-lauren-martin-610"
+      },
+      {
+        "title": "Steve Goodman (Kode9), '21st Century Skank: The Haunting of UK Garage' (Deuce, 2001), fabric Hyperdub Archive",
+        "url": "https://fabriclondon.com/posts/hyperdub-archive-21st-century-skank-the-haunting-of-uk-garage-2001"
+      }
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Half-step garage",
+    "origin": "Descriptive term, not a genre",
+    "originCorrected": true,
+    "popularisedBy": "Half-step borrowed from drum'n'bass: Autonomic (dBridge, Instra:mental), late 2000s",
+    "keyRecord": null,
+    "note": "Half-time at 85/170 bpm is a drum'n'bass and dubstep idea; no source found for a named garage variant.",
+    "sources": [
+      {
+        "title": "FACT (Laurent Fintoni): Autonomic, jungle, footwork and slow/fast - how drum'n'bass got its groove back",
+        "url": "https://factmag.com/2013/08/28/autonomic-jungle-footwork-and-slowfast-how-drum-n-bass-got-its-groove-back"
+      }
+    ],
+    "confidence": "low"
+  },
+  {
+    "name": "Minimal future garage",
+    "origin": "Descriptive term, not a genre",
+    "originCorrected": true,
+    "popularisedBy": "No single originator; derives from future garage (Burial, Spatial, 2562)",
+    "keyRecord": null,
+    "note": "Future garage is itself a loose label; no source documents a separate minimal strand.",
+    "sources": [
+      {
+        "title": "Red Bull Music Academy Daily (Joe Muggs): Opinion: The Death Of The Real Genre?",
+        "url": "https://daily.redbullmusicacademy.com/2011/02/the-death-of-the-real-genre"
+      },
+      {
+        "title": "The Skinny: Burial - Untrue review (2007)",
+        "url": "https://www.theskinny.co.uk/clubs/reviews/burial-untrue"
+      }
+    ],
+    "confidence": "low"
+  },
+  {
+    "name": "Minimal UK funky",
+    "origin": "Descriptive term, not a genre",
+    "originCorrected": true,
+    "popularisedBy": "Derives from UK funky; Roska praises sparse tracks as 'minimal funky'",
+    "keyRecord": null,
+    "note": "UK funky's percussion-led grooves already favoured offbeat emphasis; 'minimal funky' appears only as informal description.",
+    "sources": [
+      {
+        "title": "DJ Mag: Selections - Roska",
+        "url": "https://direct.djmag.com/features/selections-roska"
+      },
+      {
+        "title": "DJ Mag: UK funky isn't back, it never left",
+        "url": "https://djmag.com/longreads/uk-funky-isn-t-back-it-never-left"
+      }
+    ],
+    "confidence": "low"
+  }
+]

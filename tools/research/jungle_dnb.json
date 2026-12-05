@@ -1,0 +1,337 @@
+[
+  {
+    "name": "Hardcore breakbeat",
+    "origin": "UK rave scene, 1990-92",
+    "originCorrected": false,
+    "popularisedBy": "Shut Up and Dance, The Prodigy, SL2, Fabio and Grooverider's Rage nights",
+    "keyRecord": "The Prodigy - Charly (1991)",
+    "note": "Reynolds dates its chart peak to late 1991 through mid-1992; by late 1992 it split into darkside, jungle and happy hardcore.",
+    "typicalTempo": "135-150",
+    "drumProgramming": "Sped-up hip-hop and funk breaks (Think, Funky Penguin, early Amen) layered over a four-on-the-floor kick on 1, 5, 9 and 13, with the break's snare on 5 and 13. Hats and claps come from the break itself. Signature moves include pitched-up breaks, stuttered 16th-note edits into drops, and big, often distorted kicks.",
+    "generalKnowledge": true,
+    "sources": [
+      {"title": "Simon Reynolds, 'eMusic dozen: classic rave (director's cut)', Energy Flash blog (2008)", "url": "https://energyflashbysimonreynolds.blogspot.com/2008/07/emusic-dozen-classic-rave-directors-cut.html"},
+      {"title": "MusicRadar, 'The beginner's guide to hardcore'", "url": "https://www.musicradar.com/news/the-beginners-guide-to-hardcore"},
+      {"title": "Reverb, 'The Samplers and Breakbeats Behind '90s Jungle/Drum & Bass'", "url": "https://reverb.com/news/the-samplers-behind-90s-jungle-and-drum-and-bass"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Amen jungle",
+    "origin": "London, early 1990s",
+    "originCorrected": false,
+    "popularisedBy": "Renegade ('Terrorist'), Shy FX ('Original Nuttah'), Lemon D on Metalheadz",
+    "keyRecord": "Lemon D - This Is L.A. (1995)",
+    "note": "Christodoulou calls the Amen, from The Winstons' 'Amen, Brother' (1969), the most widely used break in drum and bass.",
+    "typicalTempo": "160-170",
+    "drumProgramming": "The Amen break is sliced into single hits and re-sequenced: kick on 1 and 11 (often doubled on 3), snares on 5 and 13, ghost snares around 8, 10 and 16, and the ride running in 8ths. The bass sits at half speed, around 80 BPM. Signature moves are re-ordered edits, 32nd-note snare rolls into the drop, reversed hits and pitch-shifted snares.",
+    "generalKnowledge": true,
+    "sources": [
+      {"title": "Chris Christodoulou, 'Bring the Break-Beat Back! Authenticity and the Politics of Rhythm in Drum 'n' Bass', Dancecult 12(1) (2020)", "url": "https://core.ac.uk/download/519554646.pdf"},
+      {"title": "Law, 'What is Jungle? - The History 1992 to 1996', Drumtrip (2011)", "url": "https://drumtrip.co.uk/?p=796"},
+      {"title": "Michael Sundius, 'A History of the Amen Break', Splice (2014)", "url": "https://splice.com/blog/amen-break/"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Ragga jungle",
+    "origin": "London, 1993-95",
+    "originCorrected": false,
+    "popularisedBy": "Rebel MC/Congo Natty, Shy FX & UK Apache, M-Beat & General Levy, Kool FM",
+    "keyRecord": "Shy FX & UK Apache - Original Nuttah (1994)",
+    "note": "Roots go back to the Ragga Twins on Shut Up and Dance (1990-91). 'Original Nuttah' and 'Incredible' broke through at Notting Hill Carnival 1994.",
+    "typicalTempo": "160-170",
+    "drumProgramming": "Busy Amen or other chopped breaks with kick on 1 and 11 and snares on 5 and 13, often with ghost snares filling the gaps between. Patterns are pushed by frequent fills and rolls under dancehall MC or vocal samples, over a half-speed, 80 BPM sub bassline. Reload-style stops, rewind effects and gunshot or air-horn samples mark section changes.",
+    "generalKnowledge": true,
+    "sources": [
+      {"title": "Mixmag, 'A brief lesson in the origins of jungle from MC Navigator'", "url": "https://mixmag.net/feature/mc-navigator-interview-jungle-origins-brief-history"},
+      {"title": "Vice, 'The Journey of Congo Natty' (2013)", "url": "https://vice.com/en/article/the-journey-of-congo-natty"},
+      {"title": "DJ Mag, 'Exclusive: General Levy's Incredible journey'", "url": "https://djmag.com/content/exclusive-general-levys-incredible-journey"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Darkside jungle",
+    "origin": "London, late 1992-1993",
+    "originCorrected": false,
+    "popularisedBy": "4 Hero, Goldie (Rufige Kru) and Doc Scott on Reinforced; Origin Unknown on Ram",
+    "keyRecord": "Rufige Kru - Ghosts of My Life (1993)",
+    "note": "Also called darkcore. Reynolds says scenesters began using 'darkside' as hardcore turned sinister in late 1992.",
+    "typicalTempo": "150-165",
+    "drumProgramming": "Time-stretched, fractured breaks with heavy edits: kick on 1 and 11, snare on 5 and 13, with frequent stutters, reversed snares and sudden drop-outs. Hats come from the break and are often filtered or metallic from the time-stretching. 808-style booming kicks, horror-film stabs and tense half-time breakdowns are typical.",
+    "generalKnowledge": true,
+    "sources": [
+      {"title": "Simon Reynolds, 'eMusic dozen: classic rave (director's cut)', Energy Flash blog (2008)", "url": "https://energyflashbysimonreynolds.blogspot.com/2008/07/emusic-dozen-classic-rave-directors-cut.html"},
+      {"title": "Martin James, State of Bass, book extract, Kmag", "url": "https://kmag.co.uk/state-of-bass-book-extract/"},
+      {"title": "Law, 'What is Jungle? - The History 1992 to 1996', Drumtrip (2011)", "url": "https://drumtrip.co.uk/?p=796"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Think break jungle",
+    "origin": "London hardcore-to-jungle, 1990-95",
+    "originCorrected": false,
+    "popularisedBy": "4 Hero, Leviticus (Jumpin Jack Frost) on Philly Blunt, Dillinja, Ed Rush, PFM",
+    "keyRecord": "Leviticus - The Burial (1994)",
+    "note": "The break comes from Lyn Collins' 'Think (About It)' (1972). Christodoulou describes it as having 'a shuffling and spring-like character'.",
+    "typicalTempo": "160-170",
+    "drumProgramming": "Built on the Think break: kick on 1 and 11, a punchy snare on 5 and 13, and shuffling 16th-note hats and tambourine giving a looser swing than the Amen. Often looped near-whole and pitched up, then layered under or switched with an Amen for contrast. The 'yeah, woo' vocal is sometimes left in as a stab.",
+    "generalKnowledge": true,
+    "sources": [
+      {"title": "Attack Magazine, 'The 2nd most sampled track in history' (2021)", "url": "https://www.attackmagazine.com/features/long-read/the-2nd-most-sampled-track-in-history/"},
+      {"title": "DJ Mag, 'How Leviticus' Burial epitomised jungle's melting pot of influences'", "url": "https://djmag.com/features/how-leviticus-burial-epitomised-jungles-melting-pot-of-influences"},
+      {"title": "Reverb, 'The Samplers and Breakbeats Behind '90s Jungle/Drum & Bass'", "url": "https://reverb.com/news/the-samplers-behind-90s-jungle-and-drum-and-bass"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Atmospheric jungle",
+    "origin": "London, 1993-96",
+    "originCorrected": false,
+    "popularisedBy": "LTJ Bukem, Good Looking Records, Fabio, Speed club at Mars Bar, Peshay, Photek",
+    "keyRecord": "LTJ Bukem - Horizons (1995)",
+    "note": "Bukem's 'Demon's Theme' (1992) is often cited as the start. The 'intelligent' tag was a press label many artists disliked.",
+    "typicalTempo": "160-170",
+    "drumProgramming": "A rolling Amen or similar break looped fairly intact and mixed back under pads. Kick on 1 and 11, a soft snare on 5 and 13, and a steady ride or crisp 16th-note hats with light ghost notes. Edits are sparing; the drums glide rather than tear, with long filtered intros and breakdowns.",
+    "generalKnowledge": true,
+    "sources": [
+      {"title": "Oli Warwick, 'An introduction to LTJ Bukem in 10 records', The Vinyl Factory (2018)", "url": "https://www.thevinylfactory.com/features/an-introduction-to-ltj-bukem-in-10-records"},
+      {"title": "A Bass Chronicle, 'History Sessions: Atmospheric D&B (1995-1996)'", "url": "https://abasschronicle.co.uk/history-sessions-atmospheric-dnb/"},
+      {"title": "Law, 'What is Jungle? - The History 1992 to 1996', Drumtrip (2011)", "url": "https://drumtrip.co.uk/?p=796"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Jungle revival",
+    "origin": "UK and Europe, c. 2009-2020s",
+    "originCorrected": false,
+    "popularisedBy": "Tim Reaper (Future Retro London), Coco Bryce, Sully, Special Request, Sherelle, Nia Archives, Rupture",
+    "keyRecord": "Sully - 5ives (2021)",
+    "note": "Writers argue jungle never fully left; the revival was niche in the early 2010s and accelerated after 2016.",
+    "typicalTempo": "160-175",
+    "drumProgramming": "A return to 1993-95 technique: chopped Amen, Think and other classic breaks with kick on 1 and 11, snares on 5 and 13, and dense ghost snares and hat shuffles. Heavy re-edits, rolls and switch-ups every 4-8 bars, sometimes pushed faster than the original era. Footwork-influenced artists add 808 hits and triplet-feel kicks.",
+    "generalKnowledge": true,
+    "sources": [
+      {"title": "Shawn Reynaldo, 'New-School Jungle Sounds a Lot Like Old-School Jungle', Nina (2024)", "url": "https://ninaprotocol.com/articles/newschool-jungle-sounds-a-lot-like-old-school-jungleand-many-of-its-most-celebrated-figures-arent-exactly-new-either"},
+      {"title": "Miami New Times, 'From Sully to Nia Archives, Jungle Music Enjoys a Post-Pandemic Boom'", "url": "https://www.miaminewtimes.com/music/jungle-revival-timeline-from-sully-and-tim-reaper-to-sherelle-and-nia-archives-17639564"},
+      {"title": "SoundCloud Stories, 'New Era Jungle' (2024)", "url": "https://soundcloud.com/stories/post/new-era-jungle"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Minimal jungle",
+    "origin": "Descriptive term, not a genre",
+    "originCorrected": true,
+    "popularisedBy": "No single originator; Resident Advisor describes Coco Bryce's barebones break choppage this way",
+    "keyRecord": "Coco Bryce - Fashion (2022)",
+    "note": "A producer's description rather than a scene name; it overlaps with the jungle revival's sparser, hypnotic tracks.",
+    "typicalTempo": "160-170",
+    "drumProgramming": "Only two or three break fragments: a kick on 1 and 11, a snare on 5 and 13, and one hat or percussion slice repeated. Long stretches without fills, with one short edit or roll every 8-16 bars. Space and reverb tails stand in for the dense ghost notes of classic jungle.",
+    "generalKnowledge": true,
+    "sources": [
+      {"title": "Resident Advisor, review of Coco Bryce - Fashion (2022)", "url": "https://ra.co/reviews/34913"}
+    ],
+    "confidence": "low"
+  },
+  {
+    "name": "Breakcore",
+    "origin": "UK, Europe, Australia, US; mid-to-late 1990s",
+    "originCorrected": false,
+    "popularisedBy": "DJ Scud's Ambush, Praxis, Digital Hardcore, Bloody Fist, Drop Bass; later Venetian Snares",
+    "keyRecord": null,
+    "note": "XLR8R says it rose 'from the ashes of gabber, noise, breaks, and ragga jungle'; Scud & Nomex's 'Total Destruction' helped set the template.",
+    "typicalTempo": "180-250",
+    "drumProgramming": "Mostly Amen, edited at extreme speed: 32nd- and 64th-note snare rolls, glitch stutters and constant re-sequencing, so the kick on 1 and snare on 5 and 13 are barely held for more than a bar. Distorted gabber kicks often run four-to-the-floor under the break. Abrupt tempo and genre switches, including ragga or noise passages, are typical.",
+    "generalKnowledge": true,
+    "sources": [
+      {"title": "Matt Earp, 'Breakcore: Live Fast', XLR8R (2006)", "url": "https://xlr8r.com/features/breakcore-live-fast/"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Drum & bass",
+    "origin": "UK, mid-1990s",
+    "originCorrected": false,
+    "popularisedBy": "Goldie, Metalheadz and its Blue Note Sunday sessions, Roni Size/Reprazent, Full Cycle",
+    "keyRecord": "Goldie - Timeless (1995)",
+    "note": "Roni Size/Reprazent's 'New Forms' won the 1997 Mercury Prize. Christodoulou notes mainstream DnB moved toward simplified 'two-step' beats.",
+    "typicalTempo": "165-176",
+    "drumProgramming": "A programmed or tightly edited 'two-step': kick on 1 and 11, a hard snare on 5 and 13, sometimes with an extra kick on 8 or 16. Ghost snares and hats run in 16ths, with a ride or shaker on top. Breaks are layered under the programmed hits rather than chopped wholesale, and fills come in the last bar of 8- or 16-bar phrases.",
+    "generalKnowledge": true,
+    "sources": [
+      {"title": "Todd L. Burns, 'Nightclubbing: Metalheadz at Blue Note', Red Bull Music Academy Daily (2013)", "url": "https://daily.redbullmusicacademy.com/2013/04/nightclubbing-metalheadz-at-blue-note"},
+      {"title": "uDiscover Music, ''New Forms': Roni Size's Legendary Drum'n'Bass Album'", "url": "https://www.udiscovermusic.com/stories/roni-size-reprazent-new-forms/"},
+      {"title": "Chris Christodoulou, 'Bring the Break-Beat Back!', Dancecult 12(1) (2020)", "url": "https://core.ac.uk/download/519554646.pdf"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Techstep",
+    "origin": "London, 1995-97",
+    "originCorrected": false,
+    "popularisedBy": "No U-Turn (Nico), Ed Rush, DJ Trace, Optical; Metalheadz Blue Note, Grooverider's Prototype",
+    "keyRecord": "Ed Rush - Guncheck (1995)",
+    "note": "Reynolds, writing in 1996, heard it as a return of 1993's darkside mood with stiff, 'almost industrial' beats.",
+    "typicalTempo": "165-172",
+    "drumProgramming": "A stiff, mechanical two-step: kick on 1 and 11, a hard, often distorted snare on 5 and 13, and very few ghost notes. Hats are minimal or replaced by metallic noise. Breaks are used sparingly or heavily processed, letting the droning Reese bass dominate; drops often strip back to kick and snare alone.",
+    "generalKnowledge": true,
+    "sources": [
+      {"title": "Juno Daily, 'I Was There - heading down the Wormhole with Ed Rush & Optical'", "url": "https://www.juno.co.uk/junodaily/?p=175187"},
+      {"title": "Law, 'What is Jungle? - The History 1992 to 1996', Drumtrip (2011)", "url": "https://drumtrip.co.uk/?p=796"},
+      {"title": "Simon Reynolds, review of 'Tech Steppin'' (Emotif), Melody Maker 1996, Energy Flash blog", "url": "https://energyflashbysimonreynolds.blogspot.com/2009/01/various-artists-tech-steppin-emotif.html?m=0"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Neurofunk",
+    "origin": "London, 1997-98",
+    "originCorrected": false,
+    "popularisedBy": "Ed Rush & Optical and Virus Recordings, Bad Company, Konflict; later Noisia, Phace",
+    "keyRecord": "Ed Rush & Optical - Wormhole (1998)",
+    "note": "Simon Reynolds says he coined the term 'neurofunk' in The Wire; 2010s labels such as Eatbrain and Blackout carry it on.",
+    "typicalTempo": "170-176",
+    "drumProgramming": "A clean, punchy two-step with kick on 1 and 11 and snare on 5 and 13, but with funkier syncopation: off-beat kicks on 8, 14 or 16 and crisp 16th-note hats with ghost snares. Drums are tightly layered and compressed so the edited, modulated Reese bass can answer them in call-and-response. Fills are short and precise rather than break-chopped.",
+    "generalKnowledge": true,
+    "sources": [
+      {"title": "Simon Reynolds, 'I curse / christen thee neurofunk', Energy Flash blog (2021)", "url": "https://energyflashbysimonreynolds.blogspot.com/2021/05/i-curse-christen-thee-neurofunk-may-you.html?m=0"},
+      {"title": "Juno Daily, 'I Was There - heading down the Wormhole with Ed Rush & Optical'", "url": "https://www.juno.co.uk/junodaily/?p=175187"},
+      {"title": "Dave Jenkins, 'Why has 2015 been such a strong year for neurofunk?', UKF", "url": "https://ukf.com/read/why-has-2015-been-such-a-strong-year-for-neurofunk/"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Jump-up",
+    "origin": "London, mid-1990s",
+    "originCorrected": false,
+    "popularisedBy": "DJ Hype and True Playaz, DJ Zinc, Shy FX; 2000s wave Hazard, Clipz, Macky Gee",
+    "keyRecord": "DJ Zinc - Super Sharp Shooter (1996)",
+    "note": "UKF calls it one of the first true DnB subgenres and the most enduring; a second wave started around 2004.",
+    "typicalTempo": "172-176",
+    "drumProgramming": "A simple, hard two-step: kick on 1 and 11, a big snare on 5 and 13, with few ghost notes so the wobbling, hooky bass riff carries the groove. Early tracks layer Amen or Sweet Pea breaks under hip-hop samples. Build-ups use snare rolls into a big drop and 'rewind'-ready intros.",
+    "generalKnowledge": true,
+    "sources": [
+      {"title": "UKF, '20 original jump up essentials' (2019)", "url": "https://ukf.com/read/20-original-jump-up-essentials"},
+      {"title": "Dave Jenkins, 'Jump up and get down', DJ Mag", "url": "https://direct.djmag.com/news/jump-get-down"},
+      {"title": "Reverb, 'The Samplers and Breakbeats Behind '90s Jungle/Drum & Bass'", "url": "https://reverb.com/news/the-samplers-behind-90s-jungle-and-drum-and-bass"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Liquid DnB",
+    "origin": "UK, early 2000s",
+    "originCorrected": false,
+    "popularisedBy": "Fabio (coined 'liquid funk'), Creative Source, Swerve, Hospital Records, Calibre",
+    "keyRecord": null,
+    "note": "Its roots go back to Bukem and Fabio's Speed (1995), and The Vinyl Factory says the Good Looking sound set the tone for liquid.",
+    "typicalTempo": "170-176",
+    "drumProgramming": "A smooth two-step: kick on 1 and 11, a soft but crisp snare on 5 and 13, and quiet ghost snares around 8, 10 and 15. Swung 16th-note hats and shakers, or a light Amen or Apache layer, run underneath. Fills are gentle and soul or jazz samples lead the track.",
+    "generalKnowledge": true,
+    "sources": [
+      {"title": "Breakbeat.co.uk, 'A lesson in liquid with Fabio'", "url": "https://breakbeat.co.uk/interviews/a-lesson-in-liquid-with-fabio"},
+      {"title": "Dave Jenkins, 'How Sao Paulo became one of the most important cities in drum & bass', Bandcamp Daily (2018)", "url": "https://daily.bandcamp.com/how-sao-paulo-became-one-of-the-most-important-cities-in-drum-bass"},
+      {"title": "Oli Warwick, 'An introduction to LTJ Bukem in 10 records', The Vinyl Factory (2018)", "url": "https://www.thevinylfactory.com/features/an-introduction-to-ltj-bukem-in-10-records"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Rollers",
+    "origin": "Descriptive DnB term, in use by mid-1990s",
+    "originCorrected": false,
+    "popularisedBy": "No single originator; Krust and Serum are cited for the style",
+    "keyRecord": null,
+    "note": "UKF argues rollers are 'most definitely not a subgenre' but a looping, rolling feel found across liquid, jump-up, neuro and jungle.",
+    "typicalTempo": "172-176",
+    "drumProgramming": "A 'not too broken' two-step held almost unchanged for long stretches: kick on 1 and 11, snare on 5 and 13, ghost snares and a steady 16th-note hat or shaker for momentum. A light break layer is common. Variation comes from the long-note bassline and filtering rather than drum edits, with only small fills at phrase ends.",
+    "generalKnowledge": true,
+    "sources": [
+      {"title": "Layla Marino, 'Rollers are not a subgenre, you muppets', UKF (2019)", "url": "https://ukf.com/read/rollers-are-not-a-subgenre-you-muppets/"},
+      {"title": "Dave Jenkins, 'Jump up and get down', DJ Mag", "url": "https://direct.djmag.com/news/jump-get-down"},
+      {"title": "Oli Warwick, 'An introduction to LTJ Bukem in 10 records', The Vinyl Factory (2018)", "url": "https://www.thevinylfactory.com/features/an-introduction-to-ltj-bukem-in-10-records"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Drumfunk",
+    "origin": "UK, late 1990s-mid 2000s",
+    "originCorrected": false,
+    "popularisedBy": "Paradox (with Seba), Equinox, Fracture & Neptune; Rupture club",
+    "keyRecord": "Equinox - Acid Rain VIP (Breakage Remix) (2006)",
+    "note": "Christodoulou calls it the 'choppage' subgenre, appearing in the mid-2000s to re-inscribe funk; Paradox's 'All You 2 Step Bastards...' (2001) shows its stance.",
+    "typicalTempo": "165-175",
+    "drumProgramming": "Breaks such as the Amen, Think or 'Got to Get a Knutt' are hand-sliced into dozens of hits and re-sequenced so the pattern keeps shifting. A snare anchors 5 and 13, but kicks, ghost snares and hat shuffles move every bar. Paradox varies kick velocities, adds 'kickback' single-kick resets and room-noise tails, and avoids fast double kicks above about 160 BPM.",
+    "generalKnowledge": false,
+    "sources": [
+      {"title": "Ableton, 'Paradox: Breakbeat Mastery' (2022)", "url": "https://www.ableton.com/en/blog/paradox-breakbeat-mastery/"},
+      {"title": "Chris Christodoulou, 'Bring the Break-Beat Back!', Dancecult 12(1) (2020)", "url": "https://core.ac.uk/download/519554646.pdf"},
+      {"title": "The Vinyl Factory, 'D'n'b drumfunk from late '90s-'00s mix, with Laurence Guy' (2020)", "url": "https://thevinylfactory.com/features/dnb-drumfunk-mix-late-90s-00s-laurence-guy"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Dancefloor DnB",
+    "origin": "UK, mid-2000s",
+    "originCorrected": false,
+    "popularisedBy": "Andy C and RAM Records, Pendulum, Sub Focus, Chase & Status",
+    "keyRecord": "Pendulum - Hold Your Colour (2005)",
+    "note": "A loose label for big-room, festival-oriented DnB rather than a distinct scene. RAM began working with Chase & Status around 2004.",
+    "typicalTempo": "174-176",
+    "drumProgramming": "A loud, polished two-step: kick on 1 and 11, a layered, bright snare on 5 and 13, and 16th-note hats with few ghost notes. Long snare-roll build-ups and risers lead to a stripped drop. Rock-influenced acts add live-style fills and crash accents on 1.",
+    "generalKnowledge": true,
+    "sources": [
+      {"title": "DJ Mag, 'Andy C: By the horns'", "url": "https://djmag.com/content/andy-c-horns"},
+      {"title": "Sagar Deshmukh, 'DnB: 2005-2015 - The Era of Reinvigoration', Ticket Fairy (2021)", "url": "https://www.ticketfairy.com/word/2021/07/26/dnb-2005-2015-the-era-of-reinvigoration/"},
+      {"title": "The List, 'Sultans of swing: Pendulum interview'", "url": "https://list.co.uk/news/sultans-of-swing-pendulum-interview-34508"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Minimal DnB",
+    "origin": "London, 2009-early 2010s",
+    "originCorrected": false,
+    "popularisedBy": "dBridge and Instra:mental's Autonomic podcasts and nights; Exit Records, Non Plus",
+    "keyRecord": "dBridge & Instra:mental - FabricLive.50 (2010)",
+    "note": "Instra:mental said they 'decided to not fill the gaps'; FACT says Autonomic brought 'space and soul' back to drum and bass.",
+    "typicalTempo": "170-174 (felt as 85)",
+    "drumProgramming": "Sparse machine drums, often 808-style, that avoid the obvious breaks: either half-time (kick on 1, snare on 9) or a barebones two-step (kick on 1 and 11, snare on 5 and 13). Hats are dry and few, with little ghosting. Space, swing and subtle percussion carry the groove, and tracks may switch between 170 and 85 feels.",
+    "generalKnowledge": false,
+    "sources": [
+      {"title": "Laurent Fintoni, 'Autonomic, jungle, footwork and slow/fast: how drum'n'bass got its groove back', FACT (2013)", "url": "https://factmag.com/2013/08/28/autonomic-jungle-footwork-and-slowfast-how-drum-n-bass-got-its-groove-back"},
+      {"title": "Resident Advisor news, dBridge & Instra:mental to mix FabricLive.50 (2009)", "url": "https://ra.co/news/11477"},
+      {"title": "Juno Daily, 'Interview: dBridge & Instra:mental'", "url": "https://www.juno.co.uk/junodaily/?p=5200"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Halftime DnB",
+    "origin": "UK; roots c. 2000, scene mid-2010s",
+    "originCorrected": true,
+    "popularisedBy": "Digital and Amit (early), Ivy Lab and 20/20 LDN, Alix Perez's 1985 Music",
+    "keyRecord": "Ivy Lab - 20/20 Vol. 1 (2015)",
+    "note": "UKF traces halftime to Amit's 'Eraser' and Digital's 'Deadline' around 2000; Ivy Lab drew on hip-hop swing (Dilla, Madlib).",
+    "typicalTempo": "170-174 (felt as 85)",
+    "drumProgramming": "Half-time phrasing at DnB tempo: kick on 1 (often with a syncopated second kick around 7, 8 or 11) and a heavy snare on 9 only. Hats are swung hip-hop style, with sparse ghost notes and occasional 16th-note hat rolls. Tracks may switch to a full 170 two-step for contrast.",
+    "generalKnowledge": true,
+    "sources": [
+      {"title": "Dave Jenkins, 'Top 10 2016 halftime tracks', UKF", "url": "https://ukf.com/read/top-10-2016-halftime-tracks"},
+      {"title": "The Fader, 'Meet Ivy Lab' (2015)", "url": "https://www.thefader.com/2015/11/06/ivy-lab-interview"},
+      {"title": "Laurent Fintoni, 'Autonomic, jungle, footwork and slow/fast', FACT (2013)", "url": "https://factmag.com/2013/08/28/autonomic-jungle-footwork-and-slowfast-how-drum-n-bass-got-its-groove-back"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Sambass",
+    "origin": "São Paulo, late 1990s-early 2000s",
+    "originCorrected": false,
+    "popularisedBy": "DJ Marky, XRS, DJ Patife, Drumagick; V Recordings (Bryan Gee); Lov.e club",
+    "keyRecord": "DJ Marky & XRS feat. Stamina MC - LK (2002)",
+    "note": "Mixmag describes sambass as merging drum and bass with samba and bossa nova; 'LK' reached No. 17 in the UK charts.",
+    "typicalTempo": "170-176",
+    "drumProgramming": "A liquid-style two-step (kick on 1 and 11, snare on 5 and 13) under Brazilian percussion: surdo-like low hits, shaker and pandeiro 16ths, cuíca and atabaque. Latin guitar and bossa samples set a sunny, rolling feel. Ghost snares are light and the percussion carries most of the syncopation.",
+    "generalKnowledge": true,
+    "sources": [
+      {"title": "Dave Jenkins, 'How Sao Paulo became one of the most important cities in drum & bass', Bandcamp Daily (2018)", "url": "https://daily.bandcamp.com/how-sao-paulo-became-one-of-the-most-important-cities-in-drum-bass"},
+      {"title": "Patrick Hinton, '8 photos of Brazil's booming early-00s rave scene', Mixmag (2021)", "url": "https://mixmag.net/feature/brazil-00s-rave-scene-2002-dj-marky"}
+    ],
+    "confidence": "medium"
+  }
+]

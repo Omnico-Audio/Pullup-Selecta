@@ -1,0 +1,203 @@
+[
+  {
+    "name": "Classic breakbeat",
+    "origin": "UK rave scene, early 1990s",
+    "originCorrected": false,
+    "popularisedBy": "Breakbeat hardcore producers such as Shut Up and Dance and SL2 (XL Recordings)",
+    "keyRecord": "SL2 - On a Ragga Tip (1992)",
+    "note": "Sped-up hip-hop and funk breaks under rave synths and sub-bass; this lineage led to jungle, and later to the late-1990s UK breaks club scene.",
+    "sources": [
+      {"title": "How SL2's 'On A Ragga Tip' became '90s UK rave culture's most enduring anthem (DJ Mag)", "url": "https://www.djmag.com/features/how-sl2s-ragga-tip-became-90s-uk-rave-cultures-most-enduring-anthem"},
+      {"title": "How Shut Up & Dance cross-wired reggae with rave, techno, jungle and more (Bandcamp Daily)", "url": "https://daily.bandcamp.com/features/shut-up-dance-dj-pj-smiley-feature"},
+      {"title": "The history of breaks in music production (MusicRadar)", "url": "https://www.musicradar.com/news/the-history-of-breaks"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Breakbeat house",
+    "origin": "London, late 1980s",
+    "originCorrected": true,
+    "popularisedBy": "Shut Up and Dance (Hackney); bleep-and-breaks producers like DJ Hype",
+    "keyRecord": null,
+    "note": "A loose label rather than a codified genre: house-tempo records with hip-hop and funk breaks, a direct precursor of breakbeat hardcore.",
+    "sources": [
+      {"title": "How Shut Up & Dance cross-wired reggae with rave, techno, jungle and more (Bandcamp Daily)", "url": "https://daily.bandcamp.com/features/shut-up-dance-dj-pj-smiley-feature"},
+      {"title": "Join The Future book extract, Matt Anniss (Kmag)", "url": "https://kmag.co.uk/join-the-future-book-extract/"},
+      {"title": "Raving I'm Raving: The Spread of UK Soundsystem Culture (Red Bull Music Academy Daily)", "url": "https://daily.redbullmusicacademy.com/2016/06/spread-of-uk-soundsystem-culture"}
+    ],
+    "confidence": "low"
+  },
+  {
+    "name": "Broken beat (bruk)",
+    "origin": "West London, late 1990s",
+    "originCorrected": false,
+    "popularisedBy": "IG Culture, Dego, Kaidi Tatham, Bugz in the Attic, Phil Asher; CoOp club night",
+    "keyRecord": "New Sector Movements - Groove Now (1997)",
+    "note": "Centred on the Goya distribution hub; CoOp ran from 2000 at the Velvet Rooms, moving to Plastic People in 2003.",
+    "sources": [
+      {"title": "The lesser told story of broken beat (Mixmag)", "url": "https://mixmag.net/feature/broken-beat-history-dance-music-coop-ig-culture-donsurf-interview-plastic-people"},
+      {"title": "Scene Report: Charting the Evolution of West London's Broken Beat Sound (Bandcamp Daily)", "url": "https://daily.bandcamp.com/2018/11/05/west-london-broken-beat-feature"},
+      {"title": "The beginner's guide to: broken beat (MusicRadar)", "url": "https://musicradar.com/how-to/the-beginners-guide-to-broken-beat"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Nu-breaks",
+    "origin": "London, late 1990s",
+    "originCorrected": true,
+    "popularisedBy": "Adam Freeland, Rennie Pilgrem; Friction club night and TCR label",
+    "keyRecord": null,
+    "note": "Freeland's 1996 Coastal Breaks mix is credited as foundational; the scene peaked into the mid-2000s with Fabric Friday nights.",
+    "sources": [
+      {"title": "Pilgrem's Progress (Hot Press, 2001)", "url": "https://www.hotpress.com/music/pilgrem-s-progress-416663"},
+      {"title": "Make break it (South China Morning Post)", "url": "https://www.scmp.com/article/664269/make-break-it"},
+      {"title": "These are the breaks (Mixmag)", "url": "https://mixmag.net/feature/these-are-the-breaks"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Big beat",
+    "origin": "Brighton and London, mid-1990s",
+    "originCorrected": false,
+    "popularisedBy": "Chemical Brothers, Fatboy Slim; Skint, Wall of Sound; Heavenly Social, Big Beat Boutique",
+    "keyRecord": "The Dust Brothers - Chemical Beats (1994)",
+    "note": "Named after Norman Cook's Big Beat Boutique club in Brighton (1995); the Chemical Brothers' Heavenly Social residency in London came first.",
+    "sources": [
+      {"title": "The Big Beat Revolution: 11 Essential Songs (NPR)", "url": "https://www.npr.org/2011/08/19/139754112/the-big-beat-revolution-11-essential-songs"},
+      {"title": "The history of breaks in music production (MusicRadar)", "url": "https://www.musicradar.com/news/the-history-of-breaks"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Funk breaks",
+    "origin": "US funk and soul records, c. 1969-1973",
+    "originCorrected": true,
+    "popularisedBy": "Clyde Stubblefield (James Brown), Incredible Bongo Band; Bronx DJ Kool Herc",
+    "keyRecord": "James Brown - Funky Drummer (1970)",
+    "note": "Kool Herc looped records' drum breaks at Bronx parties from 1973; Funky Drummer is perhaps the most-sampled break in hip-hop.",
+    "sources": [
+      {"title": "Pride and pain: The story of the Funky Drummer (The Current)", "url": "https://www.thecurrent.org/feature/2020/02/11/pride-and-pain-the-story-of-the-funky-drummer"},
+      {"title": "Jeff Chang, DJ Kool Herc: The Man with the Master Plan (W. W. Norton reader, What's That Sound?)", "url": "https://wwnorton.com/college/music/whats-that-sound4/assets/dj-jool-herc-master-plan.pdf"},
+      {"title": "The history of breaks in music production (MusicRadar)", "url": "https://www.musicradar.com/news/the-history-of-breaks"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Broken house",
+    "origin": "Descriptive term, not a genre",
+    "originCorrected": true,
+    "popularisedBy": "No single originator; draws on breakbeat house, broken beat and UK breaks",
+    "keyRecord": null,
+    "note": "Producer label for house grooves that alternate four-to-the-floor with broken kick patterns; sources describe breaks re-entering house in the mid-2010s.",
+    "sources": [
+      {"title": "These are the breaks (Mixmag)", "url": "https://mixmag.net/feature/these-are-the-breaks"},
+      {"title": "The beginner's guide to: broken beat (MusicRadar)", "url": "https://musicradar.com/how-to/the-beginners-guide-to-broken-beat"}
+    ],
+    "confidence": "low"
+  },
+  {
+    "name": "Half-time breaks",
+    "origin": "Descriptive term, not a genre",
+    "originCorrected": true,
+    "popularisedBy": "Lineage of dubstep and halftime drum & bass; Ivy Lab, Alix Perez, dBridge",
+    "keyRecord": null,
+    "note": "Halftime d&b halves 170 BPM to feel like 85; dBridge and Instra:mental's 2009 Autonomic project gave the approach momentum.",
+    "sources": [
+      {"title": "The Best Halftime Drum & Bass on Bandcamp (Bandcamp Daily)", "url": "https://daily.bandcamp.com/best-halftime-drum-bass-list"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Dubstep",
+    "origin": "South London (Croydon), early 2000s",
+    "originCorrected": false,
+    "popularisedBy": "Skream, Benga, Digital Mystikz, Loefah, Kode9; Big Apple Records, FWD>>, DMZ, Rinse FM",
+    "keyRecord": "Skream - Midnight Request Line (2005)",
+    "note": "Mary Anne Hobbs' Radio 1 Dubstep Warz show (January 2006) is widely seen as the moment it went global.",
+    "sources": [
+      {"title": "An oral history of dubstep (Vice)", "url": "https://www.vice.com/en/article/an-oral-history-of-dubstep-vice-lauren-martin-610"},
+      {"title": "Youngsta and the history of dubstep (DJ Mag)", "url": "https://djmag.com/features/cue-youngsta-and-history-dubstep"},
+      {"title": "Rewind: Skream - Midnight Request Line / I (Resident Advisor)", "url": "https://ra.co/reviews/23709"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "UK bass",
+    "origin": "UK, late 2000s",
+    "originCorrected": false,
+    "popularisedBy": "Joy Orbison, Mount Kimbie, James Blake; Hotflush, Night Slugs, Hessle Audio, Hemlock",
+    "keyRecord": "Joy Orbison - Hyph Mngo (2009)",
+    "note": "An umbrella for the 'post-dubstep' moment (term c. 2009), blending dubstep, garage, UK funky, grime and house.",
+    "sources": [
+      {"title": "The beginner's guide to: post-dubstep (MusicRadar)", "url": "https://www.musicradar.com/news/beginners-guide-to-post-dubstep"},
+      {"title": "Scratching The Surface: The spectrum of bass in 2012 (Juno Daily)", "url": "https://www.juno.co.uk/junodaily/2012/12/14/scratching-the-surface-the-spectrum-of-bass-in-2012/"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Bass house",
+    "origin": "UK Midlands, early-to-mid 2010s",
+    "originCorrected": true,
+    "popularisedBy": "Chris Lorenzo, Hannah Wants, Jack Beats; later Jauz and AC Slater's Night Bass",
+    "keyRecord": "Hannah Wants & Chris Lorenzo - Signs (2014)",
+    "note": "Grew out of bassline and fidget house; the 'bass house' name took hold around 2015, with a heavier US variant following.",
+    "sources": [
+      {"title": "Chris Lorenzo (Mixmag, 2014)", "url": "https://mixmag.net/feature/chris-lorenzo1"},
+      {"title": "What the hell is bass house anyway? (UKF)", "url": "https://ukf.com/read/what-the-hell-is-bass-house-anyway/"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Grime",
+    "origin": "East London, early 2000s",
+    "originCorrected": false,
+    "popularisedBy": "Wiley, Dizzee Rascal, Roll Deep, Pay As U Go; Rinse FM and pirate radio",
+    "keyRecord": "Wiley - Eskimo (2002)",
+    "note": "Bow, E3 was the key hub; Dizzee Rascal's Boy in da Corner won the Mercury Prize in 2003.",
+    "sources": [
+      {"title": "Grime: the complete history in 10 perfect tracks (Mixmag)", "url": "https://mixmag.net/feature/history-of-grime"},
+      {"title": "London's grime stars (London Museum)", "url": "https://www.londonmuseum.org.uk/collections/london-stories/londons-grime-stars/"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "UK drill",
+    "origin": "Brixton, South London, early-to-mid 2010s",
+    "originCorrected": true,
+    "popularisedBy": "67, 150 (Angell Town), Harlem Spartans, Headie One; producers Carns Hill, MKThePlug",
+    "keyRecord": "67 - Skengman (2015)",
+    "note": "Chicago drill reached London via YouTube around 2012; Brixton crews had localised the sound by 2014.",
+    "sources": [
+      {"title": "The evolving sound of UK drill (DJ Mag)", "url": "https://direct.djmag.com/longreads/evolving-sound-uk-drill"},
+      {"title": "Get Familiar With UK Drill (Complex / Pigeons & Planes, 2018)", "url": "https://www.complex.com/pigeons-and-planes/2018/01/uk-drill-sl-harlem-spartans-67-essay"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Footwork",
+    "origin": "Chicago, late 1990s-2000s",
+    "originCorrected": true,
+    "popularisedBy": "RP Boo, DJ Rashad, DJ Spinn, Traxman; Planet Mu's Bangs & Works (2010)",
+    "keyRecord": "RP Boo - Baby Come On (1997)",
+    "note": "Grew from juke and ghetto house alongside the footwork dance battles; Planet Mu's 2010 compilation took it worldwide.",
+    "sources": [
+      {"title": "How RP Boo's footwork classic 'Baby Come On' changed Chicago dancefloors forever (DJ Mag)", "url": "https://djmag.com/features/how-rp-boos-footwork-classic-baby-come-changed-chicago-dancefloors-forever"},
+      {"title": "RP Boo: From Chicago to the World (Red Bull Music Academy Daily)", "url": "https://daily.redbullmusicacademy.com/2015/10/interview-rp-boo"},
+      {"title": "Chicago's Footwork Music And Dance Get A Transatlantic Lift (NPR)", "url": "https://www.npr.org/blogs/therecord/2010/12/14/131834348/chicago-s-footwork-music-and-dance-get-a-transatlantic-lift"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Juke",
+    "origin": "Chicago South and West Sides, late 1990s",
+    "originCorrected": true,
+    "popularisedBy": "DJ Puncho, Gant-Man; ghetto house roots via DJ Funk, DJ Deeon, Dance Mania",
+    "keyRecord": null,
+    "note": "Essentially renamed ghetto house at around 150 BPM; Puncho and Gant-Man's late-1990s records gave it the 'juke' name.",
+    "sources": [
+      {"title": "A brief history of Chicago juke music (Time Out Chicago)", "url": "https://www.timeout.com/chicago/things-to-do/a-brief-history-of-chicago-juke-music"},
+      {"title": "On the Floor with Chicago's Juke DJs (The Fader, 2007)", "url": "https://www.thefader.com/2007/1/26/on-the-floor"}
+    ],
+    "confidence": "high"
+  }
+]

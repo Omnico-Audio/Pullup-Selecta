@@ -4,6 +4,15 @@ Each version installs as its own plugin, named with its version (for example **P
 
 Downloads: the repo's **Releases** page has a zip for each version, containing the VST3 and the standalone app.
 
+## 1.3 — submenus, more jungle and drum and bass, preset history
+
+Plugin name `Pullup Selecta 1.3` · plugin code `Ps13` · bundle ID `com.omnicoaudio.pullupselecta.v1-3`
+
+- **Submenus.** The preset menu has one submenu per family. The Fill menu keeps the random modes at the top and puts every fill under Style > Level submenus.
+- **Jungle and drum and bass, expanded.** They're now two families with 20 presets between them (up from 5). Jungle: hardcore breakbeat, Amen, ragga, darkside, Think break, atmospheric, jungle revival, minimal jungle and breakcore. Drum and bass: two-step, techstep, neurofunk, jump-up, liquid, rollers, drumfunk, dancefloor, minimal, halftime and sambass. Some use two-bar patterns. There are 83 presets in total.
+- **Where each style came from.** Research agents gathered the origin of every preset, who popularised it and a key record, with sources. The preset message and tooltip show this, and [docs/PRESETS.md](docs/PRESETS.md) lists every style with its sources and a confidence rating.
+- Projects now save their preset by name, so adding presets never mislabels an older project. Projects saved by 1.0-1.2 are mapped through the old list order.
+
 ## 1.2 — load a whole kit at once
 
 Plugin name `Pullup Selecta 1.2` · plugin code `Ps12` · bundle ID `com.omnicoaudio.pullupselecta.v1-2`

@@ -30,7 +30,7 @@ Pushing a `vx.y.0` tag from your own machine works too: CI then creates the rele
 - **Fills**: a library of 30 fills (UK garage, house and drum and bass; simple, medium and complex), from rim stutters and open-hat lifts to tom descents, 8-bar snare builds and high-pass filter sweeps landing on a crash. Tap **Fill** to arm one; it ends on the next bar line. Pick a specific fill, a random one from a style, or your pattern's own Fill steps, and set **Auto fill** to play one every 4, 8 or 16 bars.
 - **Sound per pad**: tune, start and end, reverse, one-shot or gated playback, attack and decay, low-, high- or band-pass filter, drive, MPC60, SP-1200 and S950 style character modes, choke groups, slicing (even or by transients), level, pan and accent boost.
 - **Bus compressor** and master level.
-- **68 pattern presets** in 9 families, each with its origin, tempo, swing and density. Loading one can set the tempo and swing as well.
+- **83 pattern presets** in 10 families (UK garage, minimal garage, house, minimal and micro, breaks, bass music, jungle, drum and bass, global roots, experimental), each with its origin, who popularised it and a key record. The preset menu has a submenu per family. Loading a preset can set the tempo and swing as well. The research behind every style, with sources and confidence ratings, is in [docs/PRESETS.md](docs/PRESETS.md).
 - **Step brightness follows velocity**, so ghost notes read faint. The waveform is coloured by loudness, from sage for quiet parts to coral for the peaks.
 - **State is saved with your project**, including any samples you've loaded (embedded as 16-bit PCM).
 
@@ -55,7 +55,8 @@ Pushing a `vx.y.0` tag from your own machine works too: CI then creates the rele
 Source/engine/    Plain C++ (no JUCE): pattern model, presets, fills, groove, sequencer, sampler, placeholder kit
 Source/plugin/    JUCE processor (host sync, MIDI, state) and editor
 tests/            Engine tests and processor tests
-tools/            gen_presets.js regenerates Source/engine/PresetData.inc from presets_source.js;
+tools/            gen_presets.js regenerates Source/engine/PresetData.inc and docs/PRESETS.md from
+                  presets_source.js and the research notes in tools/research/*.json;
                   EditorSnapshot renders the editor to a PNG (-DPS_BUILD_SNAPSHOT=ON)
 docs/             Build guides
 ```

@@ -1,0 +1,190 @@
+[
+  {
+    "name": "Son clave 3:2",
+    "origin": "Eastern Cuba, late 19th century (son)",
+    "originCorrected": true,
+    "popularisedBy": "Havana son sextetos of the 1920s; Arsenio Rodríguez's conjunto from 1940",
+    "keyRecord": null,
+    "note": "Son's interlocking parts, tres guajeo and bass tumbao, are governed by the 3-2 or 2-3 clave; Toussaint calls son clave ubiquitous.",
+    "sources": [
+      {"title": "The bass tumbao - Music in Global America (USC Scalar)", "url": "https://scalar.usc.edu/works/music-in-global-america/the-bass-tumbao-1.1"},
+      {"title": "Sextetos Cubanos - Smithsonian Folkways", "url": "https://folkways.si.edu/sextetos-cubanos/world/music/album/smithsonian"},
+      {"title": "Toussaint, A Mathematical Analysis of African, Brazilian, and Cuban Clave Rhythms (Bridges 2002)", "url": "https://archive.bridgesmathart.org/2002/bridges2002-157.html"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "One-drop",
+    "origin": "Jamaica, late 1960s to early 1970s",
+    "originCorrected": true,
+    "popularisedBy": "Carlton and Aston Barrett of the Wailers; Winston Grennan credited as an originator",
+    "keyRecord": "Bob Marley & the Wailers - One Drop (1979)",
+    "note": "Who created it is disputed; Grennan played Jamaican sessions 1962-72, and by the mid-1970s Sly Dunbar called one drop prevalent.",
+    "sources": [
+      {"title": "Drum heroes week: Winston Grennan - MusicRadar", "url": "https://musicradar.com/rhythm/drum-heroes-week-winston-grennan-563867"},
+      {"title": "Remembering Carlton Barrett - The Wailers (official site)", "url": "https://www.thewailers.com/?p=4217"},
+      {"title": "Sly and Robbie Drummer Sly Dunbar on Revolutionizing Reggae Drums - Berklee Online Take Note", "url": "https://online.berklee.edu/takenote/wp-json/wp/v2/posts/16481"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Steppers",
+    "origin": "Jamaica mid-1970s; UK steppers from late 1970s",
+    "originCorrected": true,
+    "popularisedBy": "Sly Dunbar and the Revolutionaries at Channel One; Jah Shaka in the UK",
+    "keyRecord": null,
+    "note": "Dunbar says Fil Callender first played the straight-four kick on 'Mr Fix It'; Jah Shaka developed the faster UK Steppers variant.",
+    "sources": [
+      {"title": "Interview: Sly Dunbar's History of Drumming, Part I - Reggaeville", "url": "https://reggaeville.com/artist-details/sly-robbie/news/view/interview-sly-dunbars-history-of-drumming-part-i"},
+      {"title": "Revolutionary sound (Channel One and the Revolutionaries) - Jamaica Observer", "url": "https://jamaicaobserver.com/2013/09/14/revolutionary-sound"},
+      {"title": "Jah Shaka obituary - David Katz, The Guardian (via inkl)", "url": "https://www.inkl.com/news/jah-shaka-obituary"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Dancehall dembow",
+    "origin": "Jamaica, 1989-90 (Steely & Clevie riddim)",
+    "originCorrected": true,
+    "popularisedBy": "Steely & Clevie, Shabba Ranks; Panama's Nando Boom; DJ Playero in Puerto Rico",
+    "keyRecord": "Shabba Ranks - Dem Bow (1990)",
+    "note": "Riddim first used on Gregory Peck's 'Poco Man Jam' (1989); Shabba's 1990 'Dem Bow' named it, then reggaeton and Dominican dembow took it up.",
+    "sources": [
+      {"title": "Dembow Explained: Tracing the Roots of a Global Phenomenon - Berklee", "url": "https://www.berklee.edu/berklee-now/news/what-is-dembow-tracing-the-roots-of-a-global-phenomenon"},
+      {"title": "Dembow: A Loop History - Red Bull Music Academy Daily", "url": "https://daily.redbullmusicacademy.com/2013/07/dembow-a-loop-history"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Baile funk",
+    "origin": "Rio de Janeiro, late 1990s (tamborzão)",
+    "originCorrected": true,
+    "popularisedBy": "DJ Luciano's tamborzão (1998); DJ Marlboro's Funk Brasil (1989) launched funk carioca",
+    "keyRecord": null,
+    "note": "Funk carioca dates from 1989, but the tamborzão (atabaque samples over the Volt Mix/808 base) first surfaced in 1994 and took hold in 1998.",
+    "sources": [
+      {"title": "Rosa, 'Now you see the funk': the rise of DJs and the technical turn in studies of Rio de Janeiro funk - Vibrant (SciELO)", "url": "https://www.scielo.br/j/vb/a/QnVRPGWKdVp4Zs9cKVgPJQP/"},
+      {"title": "What Is Funk Proibidão? - Red Bull Music Academy Daily", "url": "https://daily.redbullmusicacademy.com/2017/04/what-is-funk-proibidao"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Triplet shuffle",
+    "origin": "US blues, boogie-woogie and swing, 1930s-40s",
+    "originCorrected": true,
+    "popularisedBy": "Swing-era boogie hits; jump-blues combos led by Louis Jordan and His Tympany Five",
+    "keyRecord": "Louis Jordan and His Tympany Five - Caldonia (1945)",
+    "note": "The shuffle is a triplet quarter followed by a triplet eighth; post-swing jump-blues combos made it the core of 1940s R&B.",
+    "sources": [
+      {"title": "Rhythm and Blues - Carnegie Hall Timeline of African American Music", "url": "https://timeline.carnegiehall.org/genres/rhythm-blues"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Euclidean garden",
+    "origin": "Godfried Toussaint, 2005; Bjorklund's algorithm, 2003",
+    "originCorrected": true,
+    "popularisedBy": "Godfried Toussaint; physicist E. Bjorklund (SNS timing); Demaine, Toussaint et al.",
+    "keyRecord": "Godfried Toussaint - The Euclidean Algorithm Generates Traditional Musical Rhythms (2005)",
+    "note": "Toussaint coined 'Euclidean rhythms' at Bridges 2005, Banff; E(3,8) is the tresillo, E(5,16) bossa nova, E(7,16) a samba necklace.",
+    "sources": [
+      {"title": "Toussaint, The Euclidean Algorithm Generates Traditional Musical Rhythms (PDF)", "url": "https://cgm.cs.mcgill.ca/~godfried/publications/banff.pdf"},
+      {"title": "Bridges 2005 archive entry", "url": "https://archive.bridgesmathart.org/2005/bridges2005-47.html"},
+      {"title": "Demaine et al., The distance geometry of music (MIT DSpace)", "url": "https://dspace.mit.edu/handle/1721.1/96166"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Polymeter 16/15/13/11",
+    "origin": "Technique; tape loops, Berlin School, minimal techno",
+    "originCorrected": true,
+    "popularisedBy": "Brian Eno, Berlin School, Hardfloor; Richie Hawtin (Plastikman); Chris Korda",
+    "keyRecord": "Brian Eno - Ambient 1: Music for Airports (1978)",
+    "note": "Eno layered tape loops of different lengths; Hawtin's Consumed (1998) used cyclical five- and twelve-note patterns; Korda builds tracks on prime-number polymeter.",
+    "sources": [
+      {"title": "Asynchronous or Polyrhythmic Loops - Ableton, Making Music", "url": "https://makingmusic.ableton.com/asynchronous-or-polyrhythmic-loops"},
+      {"title": "Classic Tracks: Plastikman 'Consumed' - Sound on Sound", "url": "https://www.soundonsound.com/techniques/classic-tracks-plastikman-consumed"},
+      {"title": "Chris Korda: Man of the Future - XLR8R", "url": "https://xlr8r.com/features/chris-korda-man-of-the-future/"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Phase shift 16 vs 15",
+    "origin": "Steve Reich, 1965 (It's Gonna Rain)",
+    "originCorrected": true,
+    "popularisedBy": "Steve Reich: It's Gonna Rain, Come Out, Piano Phase",
+    "keyRecord": "Steve Reich - Piano Phase (1967)",
+    "note": "Reich found phasing by accident when two tape loops drifted apart; Piano Phase moved the process to two live pianists.",
+    "sources": [
+      {"title": "Steve Reich: survey of works - IRCAM Brahms", "url": "https://brahms.ircam.fr/en/composer/steve-reich/workcourse"},
+      {"title": "Fifty Years of Steve Reich's 'It's Gonna Rain' - NPR", "url": "https://www.npr.org/sections/deceptivecadence/2015/01/27/381575433/fifty-years-of-steve-reichs-its-gonna-rain"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Stochastic garage",
+    "origin": "Iannis Xenakis, 1955-57 (Pithoprakta, Achorripsis)",
+    "originCorrected": true,
+    "popularisedBy": "Iannis Xenakis; per-step probability later built into Elektron conditional trigs",
+    "keyRecord": "Iannis Xenakis - Pithoprakta (1956)",
+    "note": "Xenakis first wrote on applying probability theory to music in 1956; Achorripsis built its whole structure on laws of probability.",
+    "sources": [
+      {"title": "Stochastic music - Les Amis de Xenakis (iannis-xenakis.org)", "url": "https://www.iannis-xenakis.org/en/?p=3720"},
+      {"title": "10 ways to get more out of the Elektron Digitakt - MusicRadar", "url": "https://www.musicradar.com/news/10-ways-to-get-more-out-of-elektron-digitakt-1"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Ratchet garage",
+    "origin": "Technique, modular and Elektron sequencers",
+    "originCorrected": false,
+    "popularisedBy": "No single originator; Elektron retrig, Intellijel Metropolix, Malekko Varigate, WMD Metron",
+    "keyRecord": null,
+    "note": "Ratcheting fires bursts of triggers within one step; once done by wiring gates to several sequencers, now a built-in step parameter.",
+    "sources": [
+      {"title": "Learning Synthesis: Sequencers, Part 2 - Perfect Circuit", "url": "https://www.perfectcircuit.com/signal/learning-synthesis-sequencers-2"},
+      {"title": "How to Ratchet Notes in a Step Sequencer - Sweetwater InSync", "url": "https://www.sweetwater.com/insync/how-to-ratchet-notes-in-a-step-sequencer/"},
+      {"title": "Elektron Analog Rytm User Manual, Retrig menu", "url": "https://www.manualsdir.com/manuals/657159/elektron-analog-rytm.html?page=43"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Quintuplet hats",
+    "origin": "Technique; beat music after J Dilla",
+    "originCorrected": true,
+    "popularisedBy": "No single originator; tied to J Dilla's swing, Kaytranada, Flying Lotus",
+    "keyRecord": null,
+    "note": "Hats on quintuplet partials 1, 3 and 5 give a 3:2 'quintuplet swing' between straight and triplet feel.",
+    "sources": [
+      {"title": "Drunk drummer-style grooves - Attack Magazine", "url": "https://www.attackmagazine.com/technique/beat-dissected/drunk-drummer-style-grooves/"},
+      {"title": "More Than A Time Signature: 3 Ways to Incorporate Fives Into Your Grooves - Sunhouse", "url": "https://sunhou.se/blog/dive-into-five"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Septuplet fill",
+    "origin": "Technique; progressive drumming and post-Dilla beats",
+    "originCorrected": true,
+    "popularisedBy": "No single originator",
+    "keyRecord": null,
+    "note": "Seven-note subdivisions are a staple of odd-grouping drum pedagogy; two hats per beat on septuplets gives a 4:3 'septuplet swing'.",
+    "sources": [
+      {"title": "Rock Perspectives: Septuplet Permutations - Aaron Edgar, Modern Drummer", "url": "https://www.moderndrummer.com/article/june-2017-septuplet-permutations-diving-deep-odd-subdivision/"},
+      {"title": "Drunk drummer-style grooves - Attack Magazine", "url": "https://www.attackmagazine.com/technique/beat-dissected/drunk-drummer-style-grooves/"},
+      {"title": "More Than A Time Signature: 3 Ways to Incorporate Fives Into Your Grooves - Sunhouse", "url": "https://sunhou.se/blog/dive-into-five"}
+    ],
+    "confidence": "low"
+  },
+  {
+    "name": "Silence as an event",
+    "origin": "Technique; jazz breaks to EDM pre-drop gaps",
+    "originCorrected": true,
+    "popularisedBy": "No single originator; early-jazz stop-time (Jelly Roll Morton), EDM breakdowns",
+    "keyRecord": "Jelly Roll Morton & His Red Hot Peppers - Black Bottom Stomp (1926)",
+    "note": "In EDM a one-beat break before the drop removes the kick, creating an absence the returning beat resolves.",
+    "sources": [
+      {"title": "Stop-time - Columbia Jazz Glossary (CCNMTL)", "url": "https://ccnmtl.columbia.edu/projects/jazzglossary/s/stoptime.html"},
+      {"title": "Smith, The Functions of Continuous Processes in Contemporary EDM - Music Theory Online 27.2 (2021)", "url": "https://mtosmt.org/issues/mto.21.27.2/mto.21.27.2.smith.pdf"}
+    ],
+    "confidence": "medium"
+  }
+]

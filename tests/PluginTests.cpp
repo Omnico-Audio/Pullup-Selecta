@@ -127,6 +127,23 @@ int main()
         CHECK (m.patterns[0].preset == q.patterns[0].preset);
     }
 
+    // Presets are saved by name; saves from 1.0-1.2 (list position only) map through the old order
+    {
+        auto root = juce::ValueTree::readFromData (state.getData(), state.getSize());
+        auto pts = root.getChildWithName ("Patterns");
+        pts.getChild (0).removeProperty ("presetName", nullptr);
+        pts.getChild (0).setProperty ("preset", 49, nullptr);   // "Jungle" in the old 68-preset list
+        pts.getChild (1).removeProperty ("presetName", nullptr);
+        pts.getChild (1).setProperty ("preset", 3, nullptr);    // "4x4 garage"
+        juce::MemoryOutputStream out;
+        root.writeToStream (out);
+        PullupSelectaProcessor old;
+        old.setStateInformation (out.getData(), (int) out.getDataSize());
+        CHECK (old.patterns[0].preset == ps::findPreset ("Amen jungle"));
+        CHECK (old.patterns[1].preset == ps::findPreset ("4x4 garage"));
+        CHECK (q.patterns[0].preset == ps::findPreset ("Polymeter 16/15/13/11")); // saved by name
+    }
+
     // Several files and folders: consecutive pads, natural filename order
     {
         auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ps_multi");

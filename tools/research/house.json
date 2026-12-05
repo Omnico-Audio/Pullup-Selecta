@@ -1,0 +1,218 @@
+[
+  {
+    "name": "Chicago house",
+    "origin": "Chicago, early-to-mid 1980s",
+    "originCorrected": true,
+    "popularisedBy": "Frankie Knuckles at the Warehouse; Ron Hardy; Trax and DJ International labels",
+    "keyRecord": "Farley \"Jackmaster\" Funk - Love Can't Turn Around (1986)",
+    "note": "Named after the Warehouse, where Knuckles was resident from 1977; Chicago shops filed records 'as heard at the Warehouse'.",
+    "sources": [
+      {"title": "The Warehouse | Britannica", "url": "https://www.britannica.com/topic/The-Warehouse-1688506"},
+      {"title": "Timeline of African American Music: House (Carnegie Hall)", "url": "https://timeline.carnegiehall.org/genres/house"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Deep house",
+    "origin": "Chicago, mid-1980s; developed in New York",
+    "originCorrected": true,
+    "popularisedBy": "Larry Heard (Mr. Fingers) in Chicago; New York clubs such as the Shelter",
+    "keyRecord": "Mr. Fingers - Can You Feel It (1986)",
+    "note": "Heard's Juno-60 and TR-909 track is widely treated as the template: jazzier, more soulful and melodic than early machine-like house.",
+    "sources": [
+      {"title": "Sound Behind the Song: 'Can You Feel It' by Mr. Fingers (Roland Articles)", "url": "https://articles.roland.com/?p=17260"},
+      {"title": "NPR transcript: deep house and Larry Heard", "url": "https://www.npr.org/transcripts/797721981"},
+      {"title": "How your favourite genre got its name (Mixmag)", "url": "https://mixmag.net/feature/how-your-favourite-genre-got-its-name/8"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Soulful house",
+    "origin": "New Jersey and New York, late 1980s-1990s",
+    "originCorrected": true,
+    "popularisedBy": "Tony Humphries at Newark's Zanzibar; Blaze; Body & Soul party; Masters At Work",
+    "keyRecord": "",
+    "note": "Grew from the gospel-influenced 'Jersey Sound' at Zanzibar and New York vocal house; Body & Soul launched at Vinyl in 1995.",
+    "sources": [
+      {"title": "Nightclubbing: Zanzibar, An Oral History (Red Bull Music Academy Daily)", "url": "https://daily.redbullmusicacademy.com/2015/02/nightclubbing-zanzibar-oral-history"},
+      {"title": "New York City House (Red Bull Music Academy Daily)", "url": "https://daily.redbullmusicacademy.com/2013/05/new-york-house"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Disco house",
+    "origin": "Chicago and Paris, mid-to-late 1990s",
+    "originCorrected": true,
+    "popularisedBy": "DJ Sneak and Chicago's Cajual label; Thomas Bangalter's Roule; Pete Heller",
+    "keyRecord": "DJ Sneak - All Over (My Face)! (1995)",
+    "note": "Looped, filtered disco samples over house drums; overlaps heavily with filter house and French touch.",
+    "sources": [
+      {"title": "DJ Sneak 'All Over (My Face)!' (Insomniac)", "url": "https://www.insomniac.com/?p=53196"},
+      {"title": "The history, ingredients, and techniques behind filter house (Splice)", "url": "https://splice.com/blog/filter-house-history-ingredients-techniques"},
+      {"title": "A Bullshitter's Guide to Filter House (VICE)", "url": "https://www.vice.com/en/article/a-bullshitters-guide-to-filter-house"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "French house",
+    "origin": "Paris, mid-1990s",
+    "originCorrected": false,
+    "popularisedBy": "Daft Punk, Cassius, Etienne de Crecy, Bob Sinclar; Roule and Super Discount labels",
+    "keyRecord": "Stardust - Music Sounds Better With You (1998)",
+    "note": "Also called French touch or filter house; Daft Punk's Homework marked the commercial peak.",
+    "sources": [
+      {"title": "It happened here: the rise of French touch (Red Bull)", "url": "https://redbull.com/ca-en/it-happened-here-the-rise-of-french-touch"},
+      {"title": "The history, ingredients, and techniques behind filter house (Splice)", "url": "https://splice.com/blog/filter-house-history-ingredients-techniques"},
+      {"title": "A Bullshitter's Guide to Filter House (VICE)", "url": "https://www.vice.com/en/article/a-bullshitters-guide-to-filter-house"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Deep tech",
+    "origin": "London, early 2010s",
+    "originCorrected": true,
+    "popularisedBy": "Mark Radford, his Rinse FM show and Audio Rehab label; No.65 Vauxhall",
+    "keyRecord": "",
+    "note": "A UK scene tag for bass-heavy 120-124 BPM house tied to shuffling dancers; Radford called it a cross of deep house and tech.",
+    "sources": [
+      {"title": "Everything you need to know about deep tech (Red Bull)", "url": "https://www.redbull.com/gb-en/everything-you-need-to-know-about-deep-tech-shuffling-cutting-shapes"},
+      {"title": "How your favourite genre got its name (Mixmag)", "url": "https://mixmag.net/feature/how-your-favourite-genre-got-its-name/8"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Tech house",
+    "origin": "London, early-to-mid 1990s",
+    "originCorrected": true,
+    "popularisedBy": "Eddie Richards, Terry Francis, Nathan Coles at Wiggle; Mr C; Swag Records, Croydon",
+    "keyRecord": "Flybaby - You Must Admit (1993)",
+    "note": "Began as a DJing approach blending techno's toughness with house swing; Wiggle parties started in 1994.",
+    "sources": [
+      {"title": "Swag Records, birthplace of tech house (Roland Articles)", "url": "https://articles.roland.com/the-tech-house-story/"},
+      {"title": "Wiggle and the birth of tech house (Mixmag)", "url": "https://mixmag.net/amp/wiggle-and-the-birth-of-tech-house"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Afro house",
+    "origin": "South Africa, 2000s",
+    "originCorrected": false,
+    "popularisedBy": "Black Coffee and Soulistic Music; Culoe De Song; Oskido and DJ Christos (Kalawa Jazmee)",
+    "keyRecord": "",
+    "note": "Rooted in Johannesburg's house scene since the late 1980s, with parallel African-influenced strands in London and New York.",
+    "sources": [
+      {"title": "Zepherin Saint Walks Us Through the History of Afro House (Bandcamp Daily)", "url": "https://daily.bandcamp.com/lists/zepherin-saint-afro-house-list"},
+      {"title": "The House Sound of South Africa (Red Bull Music Academy Daily)", "url": "https://daily.redbullmusicacademy.com/2013/01/house-sound-south-africa"},
+      {"title": "How Black Coffee overcame adversity (DJ Mag)", "url": "https://djmag.com/content/how-black-coffee-overcame-adversity-become-one-biggest-djs-planet"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Organic house",
+    "origin": "Global, late 2010s",
+    "originCorrected": false,
+    "popularisedBy": "Burning Man and All Day I Dream scenes; Acid Pauli, Oliver Koletzki, Sol Selectas",
+    "keyRecord": "",
+    "note": "A loose marketing term (earlier 'Playa Tech'); fixed when Beatport launched its Organic House/Downtempo genre in June 2020.",
+    "sources": [
+      {"title": "Beatport Launches new Organic House/Downtempo Genre (Beatportal)", "url": "https://www.beatportal.com/articles/294235-beatport-launches-new-organic-house-downtempo-genre"},
+      {"title": "What Is Organic House? (Magnetic Magazine)", "url": "https://magneticmag.com/2022/05/what-is-organic-house/"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Piano house",
+    "origin": "Italy and the UK, late 1980s",
+    "originCorrected": false,
+    "popularisedBy": "Black Box and Italo house producers; Rimini and Bologna's Starlight club; Deconstruction",
+    "keyRecord": "Black Box - Ride On Time (1989)",
+    "note": "Grew from Italo house, which fused Chicago and UK house with Italian piano hooks; Ride On Time topped the UK chart for six weeks.",
+    "sources": [
+      {"title": "Game Changer: Black Box 'Ride On Time' (DJ Mag)", "url": "https://djmag.com/content/game-changer-black-box-ride-time"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Acid house",
+    "origin": "Chicago, mid-to-late 1980s",
+    "originCorrected": true,
+    "popularisedBy": "Phuture (DJ Pierre) and Ron Hardy at the Music Box; Trax; UK's Shoom, Spectrum",
+    "keyRecord": "Phuture - Acid Tracks (1987)",
+    "note": "Ron Hardy played Acid Tracks from a cassette by 1985; Trax pressed it in 1987, and Britain's 1988 Summer of Love followed.",
+    "sources": [
+      {"title": "Game Changers: Phuture 'Acid Tracks' (DJ Mag)", "url": "https://djmag.com/content/game-changers-phuture-acid-tracks"},
+      {"title": "Lifetime Achievement: DJ Pierre and Phuture (Roland Articles)", "url": "https://articles.roland.com/lifetime-achievement-dj-pierre-and-phuture/"},
+      {"title": "30 years on: The Summer Of Love continues to inspire us (Mixmag)", "url": "https://mixmag.net/feature/summer-of-love-cover-feature"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Minimal house",
+    "origin": "Germany, early 2000s",
+    "originCorrected": false,
+    "popularisedBy": "Perlon (Zip, Ricardo Villalobos), Kompakt; Daniel Bell; Berlin clubs Ostgut and Bar 25",
+    "keyRecord": "",
+    "note": "Roots in Daniel Bell's Accelerate label (1994) and Perlon (Frankfurt, 1997); peaked in Berlin in the mid-2000s.",
+    "sources": [
+      {"title": "An Oral History of Berlin Minimal Techno (Red Bull Music Academy Daily)", "url": "https://daily.redbullmusicacademy.com/2018/09/berlin-minimal-techno-oral-history"},
+      {"title": "Perlon label page (Resident Advisor)", "url": "https://ra.co/labels/750"},
+      {"title": "Rewind: DBX - Losing Control (Resident Advisor)", "url": "https://ra.co/reviews/24402"}
+    ],
+    "confidence": "medium"
+  },
+  {
+    "name": "Microhouse",
+    "origin": "Cologne and Frankfurt, late 1990s",
+    "originCorrected": false,
+    "popularisedBy": "Kompakt (Cologne) and Perlon (Frankfurt); Luomo, Jan Jelinek; named by Philip Sherburne",
+    "keyRecord": "Luomo - Vocalcity (2000)",
+    "note": "Philip Sherburne coined the term in The Wire in 2001; the clicks-and-pops sound peaked in the early 2000s.",
+    "sources": [
+      {"title": "Exploring Microhouse Past, Present, and Future (Bandcamp Daily)", "url": "https://daily.bandcamp.com/lists/microhouse-guide"},
+      {"title": "A Guide to All 20 Volumes of Kompakt's Total Series (Bandcamp Daily)", "url": "https://daily.bandcamp.com/lists/kompakt-total-guide"},
+      {"title": "Perlon label page (Resident Advisor)", "url": "https://ra.co/labels/750"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Rominimal",
+    "origin": "Bucharest, mid-to-late 2000s",
+    "originCorrected": true,
+    "popularisedBy": "a:rpia:r trio Rhadoo, Raresh and Petre Inspirescu; Ricardo Villalobos; Bucharest's Club Control",
+    "keyRecord": "Petre Inspirescu - Tips (2007)",
+    "note": "The a:rpia:r label was founded in 2006; Electronic Beats dates rominimal's birth to the late 2000s, with a 'post-Villalobosian' sound.",
+    "sources": [
+      {"title": "Romania: Exquisitely Elusive (XLR8R)", "url": "https://xlr8r.com/features/romania-exquisitely-elusive/"},
+      {"title": "A 10-Track Beginner's Guide To Rominimal (Electronic Beats)", "url": "https://www.electronicbeats.net/guide-to-rominimal-underground-tech-house"},
+      {"title": "In Profile: A Potted History of Petre Inspirescu (fabric)", "url": "https://fabriclondon.com/posts/in-profile-a-potted-history-of-petre-inspirescu"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Minimal techno",
+    "origin": "Detroit, early-to-mid 1990s",
+    "originCorrected": true,
+    "popularisedBy": "Robert Hood, Daniel Bell, Richie Hawtin (Plastikman, M_nus); later Berlin's 2000s scene",
+    "keyRecord": "Robert Hood - Minimal Nation (1994)",
+    "note": "Minimal Nation (Axis) became the blueprint; Berlin was the genre's hub in the mid-2000s rather than its birthplace.",
+    "sources": [
+      {"title": "The Making of Minimal Nation (Red Bull Music Academy Daily)", "url": "https://daily.redbullmusicacademy.com/2019/05/robert-hood-minimal-nation-track-by-track"},
+      {"title": "Rewind: Robert Hood - Minimal Nation (Resident Advisor)", "url": "https://ra.co/reviews/25097"},
+      {"title": "Richie Hawtin: Master of Minimalism (Exclaim!)", "url": "https://exclaim.ca/music/article/richie_hawtin-master_of_minimalism"}
+    ],
+    "confidence": "high"
+  },
+  {
+    "name": "Dub techno",
+    "origin": "Berlin, early 1990s",
+    "originCorrected": false,
+    "popularisedBy": "Basic Channel (Moritz von Oswald, Mark Ernestus); Hard Wax record shop; Maurizio",
+    "keyRecord": "Basic Channel - Phylyps Trak (1993)",
+    "note": "Basic Channel launched in 1993, applying Jamaican dub versioning to Detroit-influenced techno.",
+    "sources": [
+      {"title": "Rewind: Basic Channel - Phylyps Trak (Resident Advisor)", "url": "https://ra.co/reviews/24143"},
+      {"title": "Lock The Studio, Turn Out The Lights: Basic Channel 25 Years On (The Quietus)", "url": "https://stage1.thequietus.com/?p=24494"}
+    ],
+    "confidence": "high"
+  }
+]

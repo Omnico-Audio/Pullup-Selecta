@@ -4,6 +4,12 @@ using namespace ps;
 
 // Non-ASCII text must go through fromUTF8: juce::String (const char*) only accepts ASCII.
 static juce::String U8 (const char* t) { return juce::String::fromUTF8 (t); }
+/** Descriptive terms and techniques have a lineage rather than people who popularised them. */
+static juce::String byLabel (const ps::PresetDef& d)
+{
+    const juce::String o (d.origin);
+    return o.startsWith ("Descriptive term") || o.startsWith ("Technique") ? "Background: " : "Popularised by ";
+}
 static const juce::String dot1 = U8 (" \xc2\xb7 "), dot2 = U8 ("  \xc2\xb7  ");
 
 //==============================================================================
@@ -416,14 +422,25 @@ void PullupSelectaEditor::buildTopBar()
     // Fill type: random modes, the pattern's own Fill steps, then every fill grouped by style.
     {
         const auto names = fillChoiceNames();
-        fillBox.addSectionHeading ("Random");
-        for (int i = 0; i < FirstFill; ++i) fillBox.addItem (juce::String::fromUTF8 (names[(size_t) i].c_str()), i + 1);
-        std::string style;
-        for (size_t i = 0; i < fills().size(); ++i)
+        // Random modes at the top level; every fill in Style > Level submenus. The order must match the
+        // fillChoice parameter (the attachment maps by item index, counted depth-first through submenus).
+        auto* root = fillBox.getRootMenu();
+        root->addSectionHeader ("Random");
+        for (int i = 0; i < FirstFill; ++i) root->addItem (i + 1, juce::String::fromUTF8 (names[(size_t) i].c_str()));
+        root->addSectionHeader ("Choose a fill");
+        for (size_t i = 0; i < fills().size();)
         {
-            const auto& f = fills()[i];
-            if (f.style != style) { style = f.style; fillBox.addSectionHeading (style); }
-            fillBox.addItem (juce::String (f.level) + dot1 + juce::String (f.name), FirstFill + (int) i + 1);
+            const auto style = fills()[i].style;
+            juce::PopupMenu styleMenu;
+            while (i < fills().size() && fills()[i].style == style)
+            {
+                const auto level = fills()[i].level;
+                juce::PopupMenu levelMenu;
+                for (; i < fills().size() && fills()[i].style == style && fills()[i].level == level; ++i)
+                    levelMenu.addItem (FirstFill + (int) i + 1, juce::String (fills()[i].name));
+                styleMenu.addSubMenu (juce::String (level), levelMenu);
+            }
+            root->addSubMenu (juce::String (style), styleMenu);
         }
         fillA = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (proc.params, "fillChoice", fillBox);
         fillBox.setTooltip ("Which fill plays when you tap Fill or when an auto fill comes round");
@@ -437,17 +454,20 @@ void PullupSelectaEditor::buildTopBar()
 
     // Presets, grouped by family
     {
-        int item = 1;
+        // One submenu per family, so the list stays short.
+        auto* root = presetBox.getRootMenu();
         for (auto& fam : presetFamilies())
         {
-            presetBox.addSectionHeading (fam);
+            juce::PopupMenu sub;
+            int count = 0;
             for (size_t i = 0; i < presets().size(); ++i)
                 if (fam == presets()[i].def.family)
                 {
                     const auto& pr = presets()[i];
-                    presetBox.addItem (U8 (pr.def.name) + "   " + juce::String (pr.def.bpm) + " BPM" + dot1 + "D" + juce::String (pr.density), (int) i + 1);
-                    ++item;
+                    sub.addItem ((int) i + 1, U8 (pr.def.name) + "   " + juce::String (pr.def.bpm) + " BPM" + dot1 + "D" + juce::String (pr.density));
+                    ++count;
                 }
+            root->addSubMenu (juce::String (fam) + "  (" + juce::String (count) + ")", sub);
         }
         presetBox.setTextWhenNothingSelected ("Preset: none");
         presetBox.onChange = [this] { loadPresetFromCombo(); };
@@ -475,7 +495,11 @@ void PullupSelectaEditor::loadPresetFromCombo()
     page = 0;
     refreshAll();
     const auto& pr = presets()[(size_t) id - 1].def;
-    showMessage (U8 (pr.name) + dot2 + U8 (pr.origin) + dot2 + U8 (pr.description));
+    juce::String info = U8 (pr.name) + dot2 + U8 (pr.origin);
+    if (*pr.popularisedBy) info << dot2 << byLabel (pr) << U8 (pr.popularisedBy);
+    else info << dot2 << U8 (pr.description);
+    showMessage (info);
+    messageTicks = 30 * 9;
 }
 
 void PullupSelectaEditor::stepPreset (int d)
@@ -492,7 +516,15 @@ void PullupSelectaEditor::updatePresetCombo()
     if (p >= 0) presetBox.setSelectedId (p + 1, juce::dontSendNotification);
     else presetBox.setSelectedId (0, juce::dontSendNotification);
     refreshing = false;
-    const auto tip = p >= 0 ? U8 (presets()[(size_t) p].def.origin) + dot1 + U8 (presets()[(size_t) p].def.description) : juce::String ("Browse presets");
+    juce::String tip ("Browse presets");
+    if (p >= 0)
+    {
+        const auto& d = presets()[(size_t) p].def;
+        tip = U8 (d.name) + "\n" + U8 (d.origin) + "\n" + U8 (d.description);
+        if (*d.popularisedBy) tip << "\n" << byLabel (d) << U8 (d.popularisedBy);
+        if (*d.keyRecord) tip << "\nKey record: " << U8 (d.keyRecord);
+        tip << "\nSources: docs/PRESETS.md";
+    }
     presetBox.setTooltip (tip);
 }
 

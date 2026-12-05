@@ -26,6 +26,8 @@ struct PresetDef
     const char* feel;
     int length16;
     std::vector<PresetRowDef> rows;
+    const char* popularisedBy = ""; // who popularised the style, from the research notes in docs/PRESETS.md
+    const char* keyRecord = "";     // one representative record, "Artist - Title (year)"
 };
 
 struct Preset

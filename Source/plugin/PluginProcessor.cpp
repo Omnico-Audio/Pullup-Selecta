@@ -298,6 +298,9 @@ void PullupSelectaProcessor::loadPreset (int idx, bool setFeel)
 // State: one binary ValueTree holding parameters, all 8 patterns and the 16 pads.
 // User samples are embedded as 16-bit PCM so projects stay portable.
 
+// Preset order in versions 1.0-1.2, which saved presets by list position ("Jungle" is now "Amen jungle").
+static const char* const kLegacyPresetOrder[] { "2-step garage", "Speed garage", "Bassline garage", "4x4 garage", "Organ garage", "Future garage", "3-step garage", "UK funky", "Tribal garage", "Minimal 2-step", "Skeletal garage", "Stripped-back 2-step", "One-kick minimal", "Minimal bassline", "Dub garage", "Half-step garage", "Minimal future garage", "Minimal UK funky", "Chicago house", "Deep house", "Soulful house", "Disco house", "French house", "Deep tech", "Tech house", "Afro house", "Organic house", "Piano house", "Acid house", "Minimal house", "Microhouse", "Rominimal", "Minimal techno", "Dub techno", "Classic breakbeat", "Breakbeat house", "Broken beat (bruk)", "Nu-breaks", "Big beat", "Funk breaks", "Broken house", "Half-time breaks", "Dubstep", "UK bass", "Bass house", "Grime", "UK drill", "Footwork", "Juke", "Amen jungle", "Drum & bass", "Liquid DnB", "Halftime DnB", "Minimal jungle", "Son clave 3:2", "One-drop", "Steppers", "Dancehall dembow", "Baile funk", "Triplet shuffle", "Euclidean garden", "Polymeter 16/15/13/11", "Phase shift 16 vs 15", "Stochastic garage", "Ratchet garage", "Quintuplet hats", "Septuplet fill", "Silence as an event" };
+
 juce::ValueTree PullupSelectaProcessor::patternsToTree() const
 {
     juce::ValueTree pts ("Patterns");
@@ -305,7 +308,8 @@ juce::ValueTree PullupSelectaProcessor::patternsToTree() const
     {
         const auto& P = patterns[(size_t) i];
         juce::ValueTree pt ("Pattern");
-        pt.setProperty ("len", P.length16, nullptr).setProperty ("preset", P.preset, nullptr);
+        pt.setProperty ("len", P.length16, nullptr).setProperty ("preset", P.preset, nullptr)
+          .setProperty ("presetName", P.preset >= 0 ? juce::String::fromUTF8 (presets()[(size_t) P.preset].def.name) : juce::String(), nullptr);
         for (int r = 0; r < kPads; ++r)
         {
             const auto& row = P.rows[(size_t) r];
@@ -338,7 +342,10 @@ void PullupSelectaProcessor::patternsFromTree (const juce::ValueTree& pts)
         const auto pt = pts.getChild (i);
         Pattern P;
         P.length16 = juce::jlimit (1, 64, (int) pt.getProperty ("len", 16));
-        P.preset = pt.getProperty ("preset", -1);
+        P.preset = -1;
+        if (pt.hasProperty ("presetName")) P.preset = findPreset (pt.getProperty ("presetName").toString().toStdString());
+        else if (const int legacy = pt.getProperty ("preset", -1); legacy >= 0 && legacy < (int) std::size (kLegacyPresetOrder))
+            P.preset = findPreset (kLegacyPresetOrder[legacy]); // saved by 1.0-1.2, which stored the list position
         for (int r = 0; r < kPads && r < pt.getNumChildren(); ++r)
         {
             const auto rt = pt.getChild (r);
