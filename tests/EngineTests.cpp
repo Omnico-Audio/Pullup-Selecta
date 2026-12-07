@@ -1,5 +1,6 @@
 // Engine tests: plain C++, no framework. Run with ctest or ./ps_engine_tests
 #include "../Source/engine/Fills.h"
+#include "../Source/engine/PatternTools.h"
 #include "../Source/engine/PlaceholderKit.h"
 #include "../Source/engine/Presets.h"
 #include "../Source/engine/Sampler.h"
@@ -341,9 +342,89 @@ static void testSamplerRenders()
     }
 }
 
+static void testPatternTools()
+{
+    // Compare
+    const auto& base = presets()[(size_t) findPreset ("2-step garage")].pattern;
+    Pattern a = base;
+    CHECK (samePattern (a, base));
+    a.rows[Pad::ClosedHat].steps[3] = Step {};
+    CHECK (! samePattern (a, base));
+
+    // Extend: new bars repeat the beat
+    Pattern e = base;
+    extendPattern (e, 32);
+    CHECK (e.length16 == 32);
+    CHECK (e.rows[Pad::Kick].steps.count (16) && e.rows[Pad::Kick].steps.count (26));
+    CHECK (e.rows[Pad::Snare].steps.count (20) && e.rows[Pad::Snare].steps.count (28));
+    CHECK (e.rows[Pad::Kick].steps.size() == 2 * base.rows[Pad::Kick].steps.size());
+    Pattern poly = presets()[(size_t) findPreset ("Polymeter 16/15/13/11")].pattern;
+    const auto shakerBefore = poly.rows[Pad::Shaker].steps.size();
+    extendPattern (poly, 64);
+    CHECK (poly.rows[Pad::Shaker].steps.size() == shakerBefore); // own loop length: untouched
+    Pattern shrink = base;
+    extendPattern (shrink, 8);
+    CHECK (shrink.length16 == 8);
+
+    // Mutate: anchors never move, changes stay modest, every preset and seed still has its kick on the one
+    int totalChanges = 0, runs = 0;
+    for (const auto& pr : presets())
+        for (uint32_t seed = 1; seed <= 40; ++seed)
+        {
+            Pattern m = pr.pattern;
+            const int n = mutatePattern (m, seed);
+            ++runs;
+            totalChanges += n;
+            CHECK (n >= 1 && n <= 5);
+            for (int r = 0; r < kPads; ++r)
+                for (auto& [i, s] : pr.pattern.rows[(size_t) r].steps)
+                    if (i < pr.pattern.stepCount (r) && isAnchor (pr.pattern, r, i, s))
+                    {
+                        auto it = m.rows[(size_t) r].steps.find (i);
+                        CHECK (it != m.rows[(size_t) r].steps.end());
+                        if (it != m.rows[(size_t) r].steps.end()) { CHECK (it->second.velocity == s.velocity); CHECK (it->second.accent == s.accent); }
+                    }
+            // no new on-beat kicks
+            for (auto& [i, s] : m.rows[Pad::Kick].steps)
+                if (! pr.pattern.rows[Pad::Kick].steps.count (i)) CHECK (! isAnchor (m, Pad::Kick, i, Step {}));
+        }
+    CHECK (totalChanges > runs * 2);
+    Pattern m1 = base, m2 = base;
+    mutatePattern (m1, 7); mutatePattern (m2, 7);
+    CHECK (samePattern (m1, m2));   // same seed, same result
+    CHECK (! samePattern (m1, base));
+}
+
+static void testSliceFade()
+{
+    // A slice of a continuous tone ends at full level without a fade, and near silence with one.
+    Sampler s;
+    s.prepare (48000);
+    SampleData tone;
+    tone.sampleRate = 48000;
+    for (int i = 0; i < 48000; ++i) tone.left.push_back (0.8f * (float) std::sin (i * 0.05));
+    s.samples[3] = makeSampleSet (tone, Vintage::Off);
+    auto tailPeak = [&] (float fadeMs)
+    {
+        s.allNotesOff();
+        s.params[3] = PadParams {};
+        s.params[3].sliceOn = true; s.params[3].sliceCount = 4; s.params[3].decayMs = 4000; s.params[3].sliceFadeMs = fadeMs;
+        TriggerEvent e; e.pad = 3; e.velocity = 127; e.hasStep = true; e.stepIndex = 0;
+        std::vector<float> L (12000, 0.f), R (12000, 0.f);
+        s.trigger (e, 0);
+        s.render (L.data(), R.data(), 12000);
+        float pk = 0; // the last millisecond before the slice ends (12000 samples = a quarter of the tone)
+        for (int i = 11950; i < 11998; ++i) pk = std::max (pk, std::abs (L[(size_t) i]));
+        return pk;
+    };
+    CHECK (tailPeak (0.f) > 0.2f);
+    CHECK (tailPeak (8.f) < 0.05f);
+}
+
 int main()
 {
     testPresets();
+    testPatternTools();
     testStraightTiming();
     testSwing();
     testTriplets();
@@ -359,6 +440,7 @@ int main()
     testHostLoopJump();
     testPatternQueue();
     testSamplerRenders();
+    testSliceFade();
     std::printf ("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

@@ -5,6 +5,7 @@
 #include "../engine/Sampler.h"
 #include "../engine/Sequencer.h"
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <optional>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 class PullupSelectaProcessor : public juce::AudioProcessor
@@ -70,6 +71,26 @@ public:
     void restorePlaceholder (int pad);
     void setVintage (int pad, ps::Vintage v);
     void loadPreset (int presetIndex, bool setTempoAndSwing);
+
+    // User presets: Init, write, duplicate, rename, delete. Factory presets are never written to.
+    juce::File userPresetFolder() const;
+    juce::File userPresetDirOverride; // for tests
+    juce::StringArray userPresetNames() const;
+    bool userPresetExists (const juce::String& name) const;
+    juce::String saveUserPreset (const juce::String& name);           // saves the current pattern; empty string on success
+    bool loadUserPreset (const juce::String& name, bool setTempoAndSwing);
+    juce::String renameUserPreset (const juce::String& from, const juce::String& to);
+    bool deleteUserPreset (const juce::String& name);
+    void loadInit();
+
+    /** What each slot was loaded from, to show an asterisk once it has been changed. Message thread only. */
+    std::array<std::optional<ps::Pattern>, ps::kSlots> baselines;
+    bool isModified (int slot) const;
+    juce::String presetDisplayName (int slot) const; // e.g. "2-step garage*"
+    void refreshBaselines();
+
+    static juce::ValueTree patternToTree (const ps::Pattern&);
+    static ps::Pattern patternFromTree (const juce::ValueTree&);
     void audition (int pad);
 
     juce::AudioFormatManager formats;

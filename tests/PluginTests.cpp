@@ -1,5 +1,6 @@
 // Processor-level tests: render audio, load a sample file, and round-trip the saved state.
 #include "../Source/plugin/PluginProcessor.h"
+#include "../Source/engine/PatternTools.h"
 #include <cstdio>
 
 static int failures = 0, checks = 0;
@@ -167,6 +168,54 @@ int main()
         CHECK (n.sampler.params[14].name == "Hit 1" && n.sampler.params[15].name == "Hit 2");
         CHECK (n.sampler.params[13].name == "Cowbell"); // untouched
         CHECK (msg2.contains ("drop onto pad 1"));
+        dir.deleteRecursively();
+    }
+
+    // User presets: Init, edit marker (*), save, load, rename, delete; factory presets untouched
+    {
+        auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ps_user_presets");
+        dir.deleteRecursively();
+        PullupSelectaProcessor u;
+        u.userPresetDirOverride = dir;
+        const int garage = ps::findPreset ("2-step garage");
+        CHECK (garage >= 0);
+        u.loadPreset (garage, true);
+        CHECK (u.presetDisplayName (0) == "2-step garage");
+        CHECK (! u.isModified (0));
+        u.edit ([&] { u.patterns[0].rows[5].steps[3].velocity = 0.4f; });
+        CHECK (u.isModified (0));
+        CHECK (u.presetDisplayName (0) == "2-step garage*");
+
+        CHECK (u.saveUserPreset ("2-step garage*").isEmpty());
+        CHECK (u.userPresetNames().contains ("2-step garage*"));
+        CHECK (u.presetDisplayName (0) == "2-step garage*" && ! u.isModified (0)); // the name, not the edit marker
+        CHECK (juce::String (ps::presets()[(size_t) garage].def.name) == "2-step garage"); // factory list unchanged
+
+        const auto saved = u.patterns[0];
+        u.loadInit();
+        CHECK (u.patterns[0].empty() && u.presetDisplayName (0) == "Init");
+        CHECK (u.loadUserPreset ("2-step garage*", false));
+        CHECK (ps::samePattern (u.patterns[0], saved));
+        CHECK (u.patterns[0].rows[5].steps.count (3));
+
+        CHECK (u.renameUserPreset ("2-step garage*", "My garage").isEmpty());
+        CHECK (u.userPresetNames().contains ("My garage") && ! u.userPresetNames().contains ("2-step garage*"));
+        CHECK (u.presetDisplayName (0) == "My garage");
+        CHECK (u.saveUserPreset ("Second").isEmpty());
+        CHECK (u.renameUserPreset ("Second", "My garage").isNotEmpty()); // won't clobber another preset
+        CHECK (u.deleteUserPreset ("Second"));
+        CHECK (u.userPresetNames().size() == 1);
+
+        // Lengthening a pattern repeats the beat into the new bars
+        u.loadPreset (garage, false);
+        const auto one = u.patterns[0];
+        u.edit ([&] { ps::extendPattern (u.patterns[0], one.length16 * 2); });
+        CHECK (u.patterns[0].length16 == one.length16 * 2);
+        const int n0 = one.stepCount (0);
+        CHECK (one.rows[0].loopLength == 0 && ! one.rows[0].steps.empty());
+        for (auto& [i, st] : one.rows[0].steps)
+            if (i < n0) CHECK (u.patterns[0].rows[0].steps.count (i + n0));
+        CHECK (u.isModified (0));
         dir.deleteRecursively();
     }
 

@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "../engine/PatternTools.h"
 
 using namespace ps;
 
@@ -41,6 +42,14 @@ SelectaLookAndFeel::SelectaLookAndFeel()
     setColour (juce::ToggleButton::textColourId, Col::ink);
     setColour (juce::ToggleButton::tickColourId, Col::gold);
     setColour (juce::ToggleButton::tickDisabledColourId, Col::mute);
+    setColour (juce::AlertWindow::backgroundColourId, juce::Colour (0xff161616));
+    setColour (juce::AlertWindow::textColourId, Col::ink);
+    setColour (juce::AlertWindow::outlineColourId, Col::edge);
+    setColour (juce::TextEditor::backgroundColourId, Col::panel);
+    setColour (juce::TextEditor::textColourId, Col::ink);
+    setColour (juce::TextEditor::outlineColourId, Col::edge);
+    setColour (juce::TextEditor::focusedOutlineColourId, Col::gold);
+    setColour (juce::TextEditor::highlightColourId, juce::Colour (0xff3a2f18));
 }
 
 void SelectaLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, juce::Slider& s)
@@ -112,6 +121,8 @@ void GridView::refreshControls()
 {
     for (int r = 0; r < kPads; ++r)
     {
+        const bool shown = r < 8 || ed.bankBOpen;
+        res[(size_t) r].setVisible (shown); muteB[(size_t) r].setVisible (shown); soloB[(size_t) r].setVisible (shown);
         res[(size_t) r].setSelectedId ((int) ed.pattern().rows[(size_t) r].res + 1, juce::dontSendNotification);
         muteB[(size_t) r].setToggleState (ed.proc.sampler.params[(size_t) r].mute, juce::dontSendNotification);
         soloB[(size_t) r].setToggleState (ed.proc.sampler.params[(size_t) r].solo, juce::dontSendNotification);
@@ -138,7 +149,7 @@ juce::Rectangle<int> GridView::stepsArea (int r) const
 
 int GridView::rowAt (int y) const
 {
-    for (int r = 0; r < kPads; ++r)
+    for (int r = 0; r < (ed.bankBOpen ? kPads : 8); ++r)
         if (y >= rowTop (r) && y < rowTop (r) + rowH) return r;
     return -1;
 }
@@ -149,9 +160,19 @@ void GridView::paint (juce::Graphics& g)
     g.setColour (Col::mute);
     g.setFont (juce::FontOptions (12.f));
     g.drawText ("Bank A" + dot2 + "pads 1-8", 4, 0, 300, headH, juce::Justification::centredLeft);
-    g.drawText ("Bank B" + dot2 + "pads 9-16", 4, rowTop (8) - headH, 300, headH, juce::Justification::centredLeft);
+    {
+        // Bank B header doubles as its open/close toggle.
+        bool used = false;
+        for (int r = 8; r < kPads && ! used; ++r)
+            for (auto& [i, st] : P.rows[(size_t) r].steps) if (i < P.stepCount (r)) { used = true; break; }
+        g.setColour (ed.bankBOpen ? Col::mute : Col::gold2);
+        g.drawText (juce::String::fromUTF8 (ed.bankBOpen ? "\xe2\x96\xbe  " : "\xe2\x96\xb8  ") + "Bank B" + dot2 + "pads 9-16"
+                        + (ed.bankBOpen ? juce::String() : dot2 + (used ? "used in this pattern: click to show" : "not used in this pattern: click to show")),
+                    4, rowTop (8) - headH, 600, headH, juce::Justification::centredLeft);
+        g.setColour (Col::mute);
+    }
 
-    for (int r = 0; r < kPads; ++r)
+    for (int r = 0; r < (ed.bankBOpen ? kPads : 8); ++r)
     {
         const auto& pp = ed.proc.sampler.params[(size_t) r];
         const auto fam = Col::family (pp.family);
@@ -220,6 +241,7 @@ void GridView::paint (juce::Graphics& g)
 
 void GridView::mouseDown (const juce::MouseEvent& e)
 {
+    if (e.y >= rowTop (8) - headH && e.y < rowTop (8) && e.x < 600) { ed.setBankBOpen (! ed.bankBOpen); return; }
     const int r = rowAt (e.y);
     if (r < 0) return;
     if (e.x < nameW) { ed.selectPad (r, true); return; }
@@ -253,8 +275,11 @@ void WaveView::paint (juce::Graphics& g)
     for (float v : d.left) peak = juce::jmax (peak, std::abs (v));
     auto heat = [] (float t)
     {
-        const juce::Colour sage (0xff8fb07a), bone (0xffc9c2b4), coral (0xffe0795a);
-        return t < 0.5f ? sage.interpolatedWith (bone, t * 2) : bone.interpolatedWith (coral, (t - 0.5f) * 2);
+        // Higher contrast: deep sage for the quiet tail, through sage and gold, to bright coral at the peaks.
+        const juce::Colour c[] { juce::Colour (0xff2f4a2a), juce::Colour (0xff8fb07a), juce::Colour (0xffd9a441), juce::Colour (0xffff6b3d) };
+        t = std::pow (juce::jlimit (0.f, 1.f, t), 0.75f) * 3.f;
+        const int k = juce::jmin (2, (int) t);
+        return c[k].interpolatedWith (c[k + 1], t - (float) k);
     };
     for (int x = 0; x < W; ++x)
     {
@@ -295,11 +320,12 @@ PullupSelectaEditor::PullupSelectaEditor (PullupSelectaProcessor& p) : AudioProc
     addAndMakeVisible (wave);
     buildPanel();
 
-    proc.onStateRestored = [this] { refreshAll(); };
+    proc.onStateRestored = [this] { rebuildPresetMenu(); autoBankB(); refreshAll(); };
 
     setResizable (true, true);
-    setResizeLimits (1180, 820, 2000, 1400);
+    setResizeLimits (1180, 600, 2000, 1400);
     setSize (1240, 860);
+    autoBankB();
     refreshAll();
     startTimerHz (30);
 }
@@ -398,7 +424,7 @@ void PullupSelectaEditor::buildTopBar()
     lengthBox.onChange = [this]
     {
         const int n = lengthBox.getSelectedId();
-        if (n > 0) proc.edit ([&] { pattern().length16 = n; });
+        if (n > 0) proc.edit ([&] { extendPattern (pattern(), n); }); // longer patterns repeat the beat into the new bars
         page = 0;
         refreshAll();
     };
@@ -408,7 +434,9 @@ void PullupSelectaEditor::buildTopBar()
     grooveA = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (proc.params, "groove", grooveBox);
     addAndMakeVisible (grooveBox);
 
-    reseedB.onClick = [this] { proc.humanizeSeed = proc.humanizeSeed.load() * 16807u + 11u; showMessage ("New humanize seed"); };
+    reseedB.setButtonText ("Re-roll");
+    reseedB.setTooltip ("Humanize nudges each hit by a small, fixed random amount, so the loop feels the same every time round. Re-roll picks a new set of nudges: same amount, different feel.");
+    reseedB.onClick = [this] { proc.humanizeSeed = proc.humanizeSeed.load() * 16807u + 11u; showMessage ("Humanize re-rolled: same amount, a new set of timing and velocity nudges."); };
     addAndMakeVisible (reseedB);
 
     fillB.onClick = [this]
@@ -454,21 +482,7 @@ void PullupSelectaEditor::buildTopBar()
 
     // Presets, grouped by family
     {
-        // One submenu per family, so the list stays short.
-        auto* root = presetBox.getRootMenu();
-        for (auto& fam : presetFamilies())
-        {
-            juce::PopupMenu sub;
-            int count = 0;
-            for (size_t i = 0; i < presets().size(); ++i)
-                if (fam == presets()[i].def.family)
-                {
-                    const auto& pr = presets()[i];
-                    sub.addItem ((int) i + 1, U8 (pr.def.name) + "   " + juce::String (pr.def.bpm) + " BPM" + dot1 + "D" + juce::String (pr.density));
-                    ++count;
-                }
-            root->addSubMenu (juce::String (fam) + "  (" + juce::String (count) + ")", sub);
-        }
+        rebuildPresetMenu();
         presetBox.setTextWhenNothingSelected ("Preset: none");
         presetBox.onChange = [this] { loadPresetFromCombo(); };
         addAndMakeVisible (presetBox);
@@ -478,6 +492,13 @@ void PullupSelectaEditor::buildTopBar()
         nextPreset.setTooltip ("Next preset");
         addAndMakeVisible (prevPreset);
         addAndMakeVisible (nextPreset);
+        presetBox.addMouseListener (this, true); // right-click the preset name for Write, Duplicate, Rename, Delete
+        writeB.setTooltip ("Save the current pattern to your User presets. Factory presets are never overwritten.");
+        writeB.onClick = [this] { writePreset(); };
+        mutateB.setTooltip ("Make a few small, genre-safe changes: velocities, ghost notes, hat moves, chance and the odd roll. The kick on the beat and the backbeat never move.");
+        mutateB.onClick = [this] { mutate(); };
+        addAndMakeVisible (writeB);
+        addAndMakeVisible (mutateB);
         feelT.setToggleState (true, juce::dontSendNotification);
         addAndMakeVisible (feelT);
     }
@@ -485,26 +506,89 @@ void PullupSelectaEditor::buildTopBar()
     addAndMakeVisible (compT);
 }
 
+// Menu IDs: factory presets 1..N, Init and the user actions in the 9000s, user presets from 10000.
+namespace MenuId { enum : int { Init = 9000, Write, Duplicate, Rename, Delete, FirstUser = 10000 }; }
+
+void PullupSelectaEditor::rebuildPresetMenu()
+{
+    refreshing = true;
+    presetBox.clear (juce::dontSendNotification);
+    userNames = proc.userPresetNames();
+    auto* root = presetBox.getRootMenu();
+
+    const bool isUser = ! pattern().userPreset.empty();
+    juce::PopupMenu user;
+    user.addItem (MenuId::Init, "Init (empty pattern)");
+    if (! userNames.isEmpty()) user.addSeparator();
+    for (int i = 0; i < userNames.size(); ++i) user.addItem (MenuId::FirstUser + i, userNames[i]);
+    user.addSeparator();
+    user.addItem (MenuId::Write, isUser ? "Write (save over this user preset)..." : "Write to User...");
+    user.addItem (MenuId::Duplicate, "Duplicate to User...");
+    user.addItem (MenuId::Rename, "Rename this user preset...", isUser);
+    user.addItem (MenuId::Delete, "Delete this user preset...", isUser);
+    root->addSubMenu ("User  (" + juce::String (userNames.size()) + ")", user);
+    root->addSeparator();
+
+    for (auto& fam : presetFamilies())
+    {
+        juce::PopupMenu sub;
+        int count = 0;
+        for (size_t i = 0; i < presets().size(); ++i)
+            if (fam == presets()[i].def.family)
+            {
+                const auto& pr = presets()[i];
+                sub.addItem ((int) i + 1, U8 (pr.def.name) + "   " + juce::String (pr.def.bpm) + " BPM" + dot1 + "D" + juce::String (pr.density));
+                ++count;
+            }
+        root->addSubMenu (juce::String (fam) + "  (" + juce::String (count) + ")", sub);
+    }
+    refreshing = false;
+    updatePresetCombo();
+}
+
 void PullupSelectaEditor::loadPresetFromCombo()
 {
     const int id = presetBox.getSelectedId();
     if (id <= 0 || refreshing) return;
-    proc.loadPreset (id - 1, feelT.getToggleState());
-    if (feelT.getToggleState()) bpm.setValue (proc.internalBpm.load(), juce::dontSendNotification);
+    const bool feel = feelT.getToggleState();
+
+    if (id == MenuId::Write)     { updatePresetCombo(); writePreset(); return; }
+    if (id == MenuId::Duplicate) { updatePresetCombo(); duplicatePreset(); return; }
+    if (id == MenuId::Rename)    { updatePresetCombo(); renamePreset(); return; }
+    if (id == MenuId::Delete)    { updatePresetCombo(); deletePreset(); return; }
+
+    if (id == MenuId::Init)
+    {
+        proc.loadInit();
+        showMessage ("Init: an empty pattern. Program it, then Write it to your User presets.");
+    }
+    else if (id >= MenuId::FirstUser)
+    {
+        const auto name = userNames[id - MenuId::FirstUser];
+        if (! proc.loadUserPreset (name, feel)) showMessage ("Couldn't read the user preset \"" + name + "\".");
+        else showMessage ("User preset: " + name);
+    }
+    else if (id <= (int) presets().size())
+    {
+        proc.loadPreset (id - 1, feel);
+        const auto& pr = presets()[(size_t) id - 1].def;
+        juce::String info = U8 (pr.name) + dot2 + U8 (pr.origin);
+        if (*pr.popularisedBy) info << dot2 << byLabel (pr) << U8 (pr.popularisedBy);
+        else info << dot2 << U8 (pr.description);
+        showMessage (info);
+        messageTicks = 30 * 9;
+    }
+    if (feel) bpm.setValue (proc.internalBpm.load(), juce::dontSendNotification);
     selStep = -1;
     page = 0;
+    autoBankB();
+    rebuildPresetMenu();
     refreshAll();
-    const auto& pr = presets()[(size_t) id - 1].def;
-    juce::String info = U8 (pr.name) + dot2 + U8 (pr.origin);
-    if (*pr.popularisedBy) info << dot2 << byLabel (pr) << U8 (pr.popularisedBy);
-    else info << dot2 << U8 (pr.description);
-    showMessage (info);
-    messageTicks = 30 * 9;
 }
 
 void PullupSelectaEditor::stepPreset (int d)
 {
-    const int n = (int) presets().size(), cur = pattern().preset;
+    const int n = (int) presets().size(), cur = pattern().userPreset.empty() ? pattern().preset : -1;
     const int next = cur < 0 ? (d > 0 ? 0 : n - 1) : (cur + d + n) % n;
     presetBox.setSelectedId (next + 1, juce::sendNotificationSync);
 }
@@ -512,20 +596,184 @@ void PullupSelectaEditor::stepPreset (int d)
 void PullupSelectaEditor::updatePresetCombo()
 {
     refreshing = true;
-    const int p = pattern().preset;
-    if (p >= 0) presetBox.setSelectedId (p + 1, juce::dontSendNotification);
-    else presetBox.setSelectedId (0, juce::dontSendNotification);
+    const int slot = proc.sequencer.currentSlot();
+    presetBox.setText (proc.presetDisplayName (slot), juce::dontSendNotification);
     refreshing = false;
-    juce::String tip ("Browse presets");
-    if (p >= 0)
+    lastShownName = presetBox.getText();
+    const auto& P = pattern();
+    juce::String tip ("Browse presets. Right-click for Write, Duplicate, Rename and Delete.");
+    if (! P.userPreset.empty()) tip = "User preset: " + U8 (P.userPreset.c_str()) + "\nRight-click to write, duplicate, rename or delete it.";
+    else if (P.preset >= 0)
     {
-        const auto& d = presets()[(size_t) p].def;
+        const auto& d = presets()[(size_t) P.preset].def;
         tip = U8 (d.name) + "\n" + U8 (d.origin) + "\n" + U8 (d.description);
         if (*d.popularisedBy) tip << "\n" << byLabel (d) << U8 (d.popularisedBy);
         if (*d.keyRecord) tip << "\nKey record: " << U8 (d.keyRecord);
-        tip << "\nSources: docs/PRESETS.md";
+        tip << "\nSources: docs/PRESETS.md\nRight-click to duplicate it to your User presets.";
     }
+    if (proc.isModified (slot)) tip << "\n* Changed since it was loaded: Write to keep the changes.";
     presetBox.setTooltip (tip);
+}
+
+//==============================================================================
+// User presets. Factory presets are read-only: writing one always makes a new user preset.
+
+juce::String PullupSelectaEditor::defaultSaveName() const
+{
+    const auto& P = proc.patterns[(size_t) proc.sequencer.currentSlot()];
+    juce::String base = ! P.userPreset.empty() ? U8 (P.userPreset.c_str())
+                      : P.preset >= 0 ? U8 (presets()[(size_t) P.preset].def.name)
+                      : juce::String ("My pattern");
+    return base + "*";
+}
+
+void PullupSelectaEditor::askName (const juce::String& title, const juce::String& message, const juce::String& initial,
+                                   const juce::String& okText, std::function<void (const juce::String&)> onOk)
+{
+    auto* w = new juce::AlertWindow (title, message, juce::MessageBoxIconType::NoIcon, this);
+    w->addTextEditor ("name", initial, "Name");
+    w->addButton (okText, 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<PullupSelectaEditor> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, onOk] (int result)
+    {
+        std::unique_ptr<juce::AlertWindow> owner (w);
+        const auto name = w->getTextEditorContents ("name").trim();
+        if (safe != nullptr && result == 1 && name.isNotEmpty()) onOk (name);
+    }), false);
+}
+
+void PullupSelectaEditor::confirm (const juce::String& title, const juce::String& message, const juce::String& okText,
+                                   std::function<void()> onOk)
+{
+    juce::Component::SafePointer<PullupSelectaEditor> safe (this);
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                      .withIconType (juce::MessageBoxIconType::WarningIcon)
+                                      .withTitle (title)
+                                      .withMessage (message)
+                                      .withButton (okText, 1)
+                                      .withButton ("Cancel", 0)
+                                      .withAssociatedComponent (this),
+                                  [safe, onOk] (int result) { if (safe != nullptr && result == 1) onOk(); });
+}
+
+void PullupSelectaEditor::saveAs (const juce::String& name)
+{
+    auto doSave = [this, name]
+    {
+        const auto err = proc.saveUserPreset (name);
+        showMessage (err.isEmpty() ? "Saved \"" + name + "\" to your User presets." : err);
+        rebuildPresetMenu();
+    };
+    if (proc.userPresetExists (name))
+        confirm ("Overwrite \"" + name + "\"?", "A user preset with this name already exists. Replace it with the current pattern?", "Overwrite", doSave);
+    else doSave();
+}
+
+void PullupSelectaEditor::writePreset()
+{
+    const auto& P = pattern();
+    if (! P.userPreset.empty())
+    {
+        const auto name = U8 (P.userPreset.c_str());
+        confirm ("Write \"" + name + "\"?", "This saves over your user preset \"" + name + "\" with the current pattern. This can't be undone.",
+                 "Write", [this, name] { saveAs (name); });
+        return;
+    }
+    askName ("Write to User", "Factory presets can't be changed, so this saves a new user preset.", defaultSaveName(), "Save",
+             [this] (const juce::String& n) { saveAs (n); });
+}
+
+void PullupSelectaEditor::duplicatePreset()
+{
+    const auto& P = pattern();
+    const auto base = ! P.userPreset.empty() ? U8 (P.userPreset.c_str()) : P.preset >= 0 ? U8 (presets()[(size_t) P.preset].def.name) : juce::String ("My pattern");
+    askName ("Duplicate to User", "Save a copy of the current pattern as a new user preset.", base + " copy", "Duplicate",
+             [this] (const juce::String& n) { saveAs (n); });
+}
+
+void PullupSelectaEditor::renamePreset()
+{
+    const auto& P = pattern();
+    if (P.userPreset.empty()) { showMessage ("Only user presets can be renamed. Duplicate a factory preset to User first."); return; }
+    const auto from = U8 (P.userPreset.c_str());
+    askName ("Rename user preset", "New name for \"" + from + "\":", from, "Rename", [this, from] (const juce::String& to)
+    {
+        const auto err = proc.renameUserPreset (from, to);
+        showMessage (err.isEmpty() ? "Renamed to \"" + to + "\"." : err);
+        rebuildPresetMenu();
+    });
+}
+
+void PullupSelectaEditor::deletePreset()
+{
+    const auto& P = pattern();
+    if (P.userPreset.empty()) { showMessage ("Factory presets can't be deleted."); return; }
+    const auto name = U8 (P.userPreset.c_str());
+    confirm ("Delete \"" + name + "\"?", "This removes the user preset file. The pattern stays in this slot until you change it.", "Delete", [this, name]
+    {
+        proc.deleteUserPreset (name);
+        showMessage ("Deleted \"" + name + "\".");
+        rebuildPresetMenu();
+    });
+}
+
+void PullupSelectaEditor::showPresetContextMenu()
+{
+    const bool isUser = ! pattern().userPreset.empty();
+    juce::PopupMenu m;
+    m.addSectionHeader (proc.presetDisplayName (proc.sequencer.currentSlot()));
+    m.addItem (1, isUser ? "Write (save over this preset)..." : "Write to User...");
+    m.addItem (2, "Duplicate to User...");
+    m.addItem (3, "Rename...", isUser);
+    m.addItem (4, "Delete...", isUser);
+    juce::Component::SafePointer<PullupSelectaEditor> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&presetBox), [safe] (int r)
+    {
+        if (safe == nullptr) return;
+        if (r == 1) safe->writePreset();
+        else if (r == 2) safe->duplicatePreset();
+        else if (r == 3) safe->renamePreset();
+        else if (r == 4) safe->deletePreset();
+    });
+}
+
+void PullupSelectaEditor::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu() && (e.eventComponent == &presetBox || presetBox.isParentOf (e.eventComponent)))
+        showPresetContextMenu();
+}
+
+void PullupSelectaEditor::setBankBOpen (bool open)
+{
+    if (open == bankBOpen) return;
+    bankBOpen = open;
+    const int delta = GridView::rowH * 8 * (open ? 1 : -1);
+    grid.refreshControls();
+    setSize (getWidth(), juce::jlimit (600, 1400, getHeight() + delta));
+    resized();
+    repaint();
+}
+
+void PullupSelectaEditor::autoBankB()
+{
+    // Bank B opens when the pattern uses it and folds away when it doesn't.
+    const auto& P = pattern();
+    bool used = false;
+    for (int r = 8; r < kPads && ! used; ++r)
+        for (auto& [i, st] : P.rows[(size_t) r].steps)
+            if (i < P.stepCount (r)) { used = true; break; }
+    if (selPad >= 8 && ! used) selPad = 0;
+    setBankBOpen (used);
+}
+
+void PullupSelectaEditor::mutate()
+{
+    int n = 0;
+    proc.edit ([&] { n = mutatePattern (pattern(), (uint32_t) juce::Random::getSystemRandom().nextInt()); });
+    selStep = -1;
+    refreshAll();
+    showMessage ("Mutated: " + juce::String (n) + " small changes. The kick on the beat and the backbeat stay put. Write to keep it.");
 }
 
 PullupSelectaEditor::Knob* PullupSelectaEditor::addKnob (std::vector<std::unique_ptr<Knob>>& group, const juce::String& name, double lo, double hi, double step, double mid)
@@ -619,7 +867,14 @@ void PullupSelectaEditor::buildPanel()
     };
     for (auto* t : { &reverseT, &sliceT, &accentT, &grooveT }) addChildComponent (t);
     reverseT.onClick = [this] { if (! refreshing) proc.edit ([&] { proc.sampler.params[(size_t) selPad].reverse = reverseT.getToggleState(); }); };
-    sliceT.onClick = [this] { if (! refreshing) proc.edit ([&] { proc.sampler.params[(size_t) selPad].sliceOn = sliceT.getToggleState(); }); wave.repaint(); };
+    sliceT.onClick = [this] { if (! refreshing) proc.edit ([&] { proc.sampler.params[(size_t) selPad].sliceOn = sliceT.getToggleState(); }); sliceFade.setEnabled (sliceT.getToggleState()); wave.repaint(); };
+    sliceFade.setSliderStyle (juce::Slider::LinearBar);
+    sliceFade.setRange (0, 50, 1);
+    sliceFade.setColour (juce::Slider::trackColourId, Col::gold.withAlpha (0.55f));
+    sliceFade.textFromValueFunction = [] (double v) { return "Slice fade " + juce::String ((int) v) + " ms"; };
+    sliceFade.setTooltip ("Fades each slice in and out so chopped hits don't click. Around 5-15 ms keeps the punch; 0 is a hard cut.");
+    sliceFade.onValueChange = [this] { if (! refreshing) proc.edit ([&] { proc.sampler.params[(size_t) selPad].sliceFadeMs = (float) sliceFade.getValue(); }); };
+    addChildComponent (sliceFade);
     for (auto* b : { &loadB, &resetB, &clearLocksB, &deleteB }) addChildComponent (b);
     loadB.onClick = [this]
     {
@@ -744,7 +999,7 @@ void PullupSelectaEditor::setTab (int t)
     for (auto& k : padKnobs) { k->s.setVisible (t == 0); k->l.setVisible (t == 0); }
     for (auto& k : stepKnobs) { k->s.setVisible (t == 1 && selStep >= 0); k->l.setVisible (t == 1 && selStep >= 0); }
     for (auto& k : mixKnobs) { k->s.setVisible (t == 2); k->l.setVisible (t == 2); }
-    for (auto* c : std::initializer_list<juce::Component*> { &filterBox, &vintageBox, &modeBox, &slicesBox, &reverseT, &sliceT, &loadB, &resetB, &wave })
+    for (auto* c : std::initializer_list<juce::Component*> { &filterBox, &vintageBox, &modeBox, &slicesBox, &reverseT, &sliceT, &loadB, &resetB, &wave, &sliceFade })
         c->setVisible (t == 0);
     for (auto* c : std::initializer_list<juce::Component*> { &condBox, &sliceSelBox, &accentT, &clearLocksB, &deleteB })
         c->setVisible (t == 1 && selStep >= 0);
@@ -820,6 +1075,8 @@ void PullupSelectaEditor::refreshPanel()
     modeBox.setSelectedId (p.gated ? 2 : 1, juce::dontSendNotification);
     slicesBox.setSelectedId (p.sliceCount <= 0 ? 100 : p.sliceCount, juce::dontSendNotification);
     reverseT.setToggleState (p.reverse, juce::dontSendNotification);
+    sliceFade.setValue (p.sliceFadeMs, juce::dontSendNotification);
+    sliceFade.setEnabled (p.sliceOn);
     sliceT.setToggleState (p.sliceOn, juce::dontSendNotification);
 
     if (st)
@@ -887,6 +1144,7 @@ void PullupSelectaEditor::filesDropped (const juce::StringArray& paths, int x, i
 void PullupSelectaEditor::loadFiles (int startPad, const juce::Array<juce::File>& items)
 {
     const auto msg = proc.loadSampleFiles (startPad, items);
+    if (startPad + items.size() > 8 || startPad >= 8) setBankBOpen (true);
     selPad = startPad;
     selStep = -1;
     refreshAll();
@@ -911,8 +1169,9 @@ void PullupSelectaEditor::timerCallback()
         b.setToggleState (on, juce::dontSendNotification);
         b.setColour (juce::TextButton::textColourOffId, proc.patterns[(size_t) i].empty() ? Col::ink : Col::gold2);
     }
+    if (++nameCheck % 6 == 0 && proc.presetDisplayName (proc.sequencer.currentSlot()) != lastShownName) updatePresetCombo(); // the * appears as soon as you edit
     static int lastSlot = -1;
-    if (cur != lastSlot) { lastSlot = cur; page = 0; selStep = -1; refreshAll(); }
+    if (cur != lastSlot) { lastSlot = cur; page = 0; selStep = -1; autoBankB(); rebuildPresetMenu(); refreshAll(); }
 
     // Bars: the edited bar is lit; the bar under the playhead gets a gold tint. Follow keeps them together.
     const int pb = proc.sequencer.playingBar.load();
@@ -1000,12 +1259,14 @@ void PullupSelectaEditor::resized()
 
     // Row 2: presets and fills
     prevPreset.setBounds (16, 46, 30, 30);
-    presetBox.setBounds (50, 46, 360, 30);
-    nextPreset.setBounds (414, 46, 30, 30);
-    feelT.setBounds (452, 46, 160, 30);
-    fillB.setBounds (630, 46, 64, 30);
-    fillBox.setBounds (698, 46, 280, 30);
-    autoFillBox.setBounds (982, 46, juce::jmin (200, W - 982 - 16), 30);
+    presetBox.setBounds (50, 46, 300, 30);
+    nextPreset.setBounds (354, 46, 30, 30);
+    writeB.setBounds (390, 46, 60, 30);
+    mutateB.setBounds (454, 46, 70, 30);
+    feelT.setBounds (530, 46, 160, 30);
+    fillB.setBounds (700, 46, 56, 30);
+    fillBox.setBounds (760, 46, 240, 30);
+    autoFillBox.setBounds (1004, 46, juce::jmax (120, W - 1004 - 16), 30);
 
     // Row 3: feel and output
     grooveBox.setBounds (16, 84, 150, 30);
@@ -1017,7 +1278,7 @@ void PullupSelectaEditor::resized()
     masterL.setBounds (W - 204, 84, 56, 30); master.setBounds (W - 146, 88, 114, 22);
 
     // Grid
-    const int gridH = GridView::headH * 2 + GridView::rowH * kPads + 4;
+    const int gridH = GridView::headH * 2 + GridView::rowH * (bankBOpen ? kPads : 8) + 4;
     grid.setBounds (12, 130, W - 24, gridH);
 
     layoutPanel ({ 12, grid.getBottom() + 14, W - 24, getHeight() - grid.getBottom() - 20 });
@@ -1062,7 +1323,8 @@ void PullupSelectaEditor::layoutPanel (juce::Rectangle<int> r)
         auto col2 = rest.removeFromLeft (130);
         slicesBox.setBounds (col2.removeFromTop (28)); col2.removeFromTop (4);
         sliceT.setBounds (col2.removeFromTop (28)); col2.removeFromTop (4);
-        reverseT.setBounds (col2.removeFromTop (28));
+        reverseT.setBounds (col2.removeFromTop (28)); col2.removeFromTop (4);
+        sliceFade.setBounds (col2.removeFromTop (24));
     }
     else if (tab == 1)
     {

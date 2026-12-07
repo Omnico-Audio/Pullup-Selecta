@@ -4,6 +4,19 @@ Each version installs as its own plugin, named with its version (for example **P
 
 Downloads: the repo's **Releases** page has a zip for each version, containing the VST3 and the standalone app.
 
+## 1.4 — user presets, Mutate, cleaner slices
+
+Plugin name `Pullup Selecta 1.4` · plugin code `Ps14` · bundle ID `com.omnicoaudio.pullupselecta.v1-4`
+
+- **User presets.** The preset menu starts with a **User** submenu: **Init** (an empty pattern), your saved presets, then **Write**, **Duplicate to User**, **Rename** and **Delete**. The **Write** button sits next to the preset name. Factory presets are never overwritten: writing a factory pattern always asks for a new name. Writing over one of your own presets, or saving under a name that already exists, asks you to confirm first. Right-click the preset name for the same actions. User presets are files in `~/Library/Application Support/Omnico Audio/Pullup Selecta/User Presets`, so every installed version shares them.
+- **Edited marker.** As soon as you change a pattern, its name gets an asterisk (`2-step garage*`). Saving suggests the name with the asterisk, which you can change.
+- **Mutate.** Makes 3-5 small changes in the style of the pattern: velocity nudges, ghost notes beside texture hits, a hat or shaker roll, a chance setting, a hit moved by one step, or a busy row thinned. Anchors never move: kicks on the beat, the backbeat snare or clap, and accented hits. Mutate again for another variation, or Write to keep it.
+- **Longer patterns repeat the beat.** Raising the step count copies the existing bars into the new ones instead of leaving them empty. Rows with their own loop length are left alone.
+- **Bank B folds away** when the pattern doesn't use it, and the window gets shorter. Click the Bank B header to show or hide it. It opens on its own when a preset uses it or you drop samples onto pads 9-16.
+- **Slice fade.** Slices fade in and out over 8 ms by default, so chopped hits no longer click. The Pad tab has a Slice fade control (0-50 ms) for each pad.
+- **Re-roll** (was Reseed) gives humanize a new set of timing and velocity nudges at the same amount. Its tooltip now says so.
+- **Higher-contrast waveform**: deep sage for quiet tails, through gold, to bright coral at the peaks.
+
 ## 1.3 — submenus, more jungle and drum and bass, preset history
 
 Plugin name `Pullup Selecta 1.3` · plugin code `Ps13` · bundle ID `com.omnicoaudio.pullupselecta.v1-3`

@@ -104,11 +104,14 @@ struct Row
     std::map<int, Step> steps;
 };
 
+constexpr int kInitPreset = -2;
+
 struct Pattern
 {
     int length16 = 16; // pattern length in 16ths (4..64)
     std::array<Row, kPads> rows;
-    int preset = -1;   // index of the preset it was loaded from, -1 if none
+    int preset = -1;   // factory preset it was loaded from: index into presets(), -1 none, kInitPreset for Init
+    std::string userPreset; // name of the user preset it was loaded from or saved as, empty if none
 
     int ticks() const { return length16 * kTicks16; }
 

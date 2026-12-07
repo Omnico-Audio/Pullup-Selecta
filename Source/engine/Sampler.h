@@ -40,6 +40,7 @@ struct PadParams
     bool followGroove = true, mute = false, solo = false;
     bool sliceOn = false;
     int sliceCount = 8;    // 0 = automatic (transients)
+    float sliceFadeMs = 8; // fade at the edges of each slice so chops don't click
 };
 
 /** A pad's audio, prepared for playback: the original plus processed forward and reversed copies. */
@@ -104,6 +105,7 @@ private:
         bool useFilter = false, useVintage = false, useDrive = false;
         Biquad filter, vintageLp;
         float driveAmt = 0, gainL = 1, gainR = 1;
+        double fadeOut = 1; // output samples over which the sample fades out before its end point
     };
 
     double sr = 44100;

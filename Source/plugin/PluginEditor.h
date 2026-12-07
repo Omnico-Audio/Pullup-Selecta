@@ -68,8 +68,10 @@ public:
     bool isInterestedInFileDrag (const juce::StringArray&) override { return true; }
     void filesDropped (const juce::StringArray& files, int x, int y) override;
 
+    friend class GridView;
     PullupSelectaProcessor& proc;
-    int selPad = 0, selStep = -1, page = 0;
+    int selPad = 0, selStep = -1, page = 0, nameCheck = 0;
+    bool bankBOpen = true;
 
     ps::Pattern& pattern() { return proc.patterns[(size_t) proc.sequencer.currentSlot()]; }
     void selectPad (int pad, bool hear);
@@ -89,6 +91,26 @@ private:
     void stepPreset (int d);
     void loadPresetFromCombo();
     void updatePresetCombo();
+    void rebuildPresetMenu();
+    void writePreset();
+    void duplicatePreset();
+    void renamePreset();
+    void deletePreset();
+    void saveAs (const juce::String& name);
+    void showPresetContextMenu();
+    void mutate();
+    void autoBankB();
+    void setBankBOpen (bool open);
+    juce::String defaultSaveName() const;
+    void askName (const juce::String& title, const juce::String& message, const juce::String& initial, const juce::String& okText,
+                  std::function<void (const juce::String&)> onOk);
+    void confirm (const juce::String& title, const juce::String& message, const juce::String& okText, std::function<void()> onOk);
+    void mouseDown (const juce::MouseEvent&) override;
+    juce::StringArray userNames;
+    juce::String lastShownName;
+    juce::TextButton writeB { "Write" }, mutateB { "Mutate" };
+    juce::Slider sliceFade;
+    juce::Label sliceFadeL;
 
     SelectaLookAndFeel lnf;
 

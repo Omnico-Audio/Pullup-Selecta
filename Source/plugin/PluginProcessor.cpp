@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "../engine/PatternTools.h"
 
 using namespace ps;
 
@@ -43,6 +44,7 @@ PullupSelectaProcessor::PullupSelectaProcessor()
     patterns[2] = presets()[(size_t) findPreset ("Bassline garage")].pattern;
     patterns[3] = presets()[(size_t) findPreset ("UK funky")].pattern;
     sequencer.setPatterns (&patterns);
+    refreshBaselines();
 }
 
 void PullupSelectaProcessor::initPads()
@@ -286,6 +288,7 @@ void PullupSelectaProcessor::loadPreset (int idx, bool setFeel)
         patterns[(size_t) sequencer.currentSlot()] = pr.pattern;
         if (setFeel) sequencer.grooves()[kPresetSwingIndex].swing = pr.def.swing;
     });
+    baselines[(size_t) sequencer.currentSlot()] = pr.pattern;
     if (setFeel)
     {
         internalBpm = (double) pr.def.bpm;
@@ -301,73 +304,247 @@ void PullupSelectaProcessor::loadPreset (int idx, bool setFeel)
 // Preset order in versions 1.0-1.2, which saved presets by list position ("Jungle" is now "Amen jungle").
 static const char* const kLegacyPresetOrder[] { "2-step garage", "Speed garage", "Bassline garage", "4x4 garage", "Organ garage", "Future garage", "3-step garage", "UK funky", "Tribal garage", "Minimal 2-step", "Skeletal garage", "Stripped-back 2-step", "One-kick minimal", "Minimal bassline", "Dub garage", "Half-step garage", "Minimal future garage", "Minimal UK funky", "Chicago house", "Deep house", "Soulful house", "Disco house", "French house", "Deep tech", "Tech house", "Afro house", "Organic house", "Piano house", "Acid house", "Minimal house", "Microhouse", "Rominimal", "Minimal techno", "Dub techno", "Classic breakbeat", "Breakbeat house", "Broken beat (bruk)", "Nu-breaks", "Big beat", "Funk breaks", "Broken house", "Half-time breaks", "Dubstep", "UK bass", "Bass house", "Grime", "UK drill", "Footwork", "Juke", "Amen jungle", "Drum & bass", "Liquid DnB", "Halftime DnB", "Minimal jungle", "Son clave 3:2", "One-drop", "Steppers", "Dancehall dembow", "Baile funk", "Triplet shuffle", "Euclidean garden", "Polymeter 16/15/13/11", "Phase shift 16 vs 15", "Stochastic garage", "Ratchet garage", "Quintuplet hats", "Septuplet fill", "Silence as an event" };
 
+juce::ValueTree PullupSelectaProcessor::patternToTree (const Pattern& P)
+{
+    juce::ValueTree pt ("Pattern");
+    pt.setProperty ("len", P.length16, nullptr).setProperty ("preset", P.preset, nullptr)
+      .setProperty ("presetName", P.preset >= 0 ? juce::String::fromUTF8 (presets()[(size_t) P.preset].def.name) : juce::String(), nullptr)
+      .setProperty ("userPreset", juce::String::fromUTF8 (P.userPreset.c_str()), nullptr);
+    for (int r = 0; r < kPads; ++r)
+    {
+        const auto& row = P.rows[(size_t) r];
+        juce::ValueTree rt ("Row");
+        rt.setProperty ("res", (int) row.res, nullptr).setProperty ("loop", row.loopLength, nullptr);
+        for (auto& [idx, s] : row.steps)
+        {
+            juce::ValueTree st ("Step");
+            st.setProperty ("i", idx, nullptr).setProperty ("v", s.velocity, nullptr).setProperty ("acc", s.accent, nullptr)
+              .setProperty ("p", s.probability, nullptr).setProperty ("r", s.ratchet, nullptr).setProperty ("pitch", s.pitch, nullptr)
+              .setProperty ("gate", s.gate, nullptr).setProperty ("nudge", s.nudgeMs, nullptr).setProperty ("slice", s.slice, nullptr)
+              .setProperty ("ct", (int) s.cond.type, nullptr).setProperty ("ca", s.cond.a, nullptr).setProperty ("cb", s.cond.b, nullptr)
+              .setProperty ("lm", (int) s.lockMask, nullptr);
+            juce::StringArray locks;
+            for (float l : s.locks) locks.add (juce::String (l));
+            st.setProperty ("locks", locks.joinIntoString (","), nullptr);
+            rt.appendChild (st, nullptr);
+        }
+        pt.appendChild (rt, nullptr);
+    }
+    return pt;
+}
+
+Pattern PullupSelectaProcessor::patternFromTree (const juce::ValueTree& pt)
+{
+    Pattern P;
+    P.length16 = juce::jlimit (1, 64, (int) pt.getProperty ("len", 16));
+    P.preset = -1;
+    if ((int) pt.getProperty ("preset", -1) == kInitPreset) P.preset = kInitPreset;
+    else if (pt.getProperty ("presetName").toString().isNotEmpty()) P.preset = findPreset (pt.getProperty ("presetName").toString().toStdString());
+    else if (! pt.hasProperty ("presetName"))
+        if (const int legacy = pt.getProperty ("preset", -1); legacy >= 0 && legacy < (int) std::size (kLegacyPresetOrder))
+            P.preset = findPreset (kLegacyPresetOrder[legacy]); // saved by 1.0-1.2, which stored the list position
+    P.userPreset = pt.getProperty ("userPreset").toString().toStdString();
+    for (int r = 0; r < kPads && r < pt.getNumChildren(); ++r)
+    {
+        const auto rt = pt.getChild (r);
+        auto& row = P.rows[(size_t) r];
+        row.res = (Res) juce::jlimit (0, (int) Res::Count - 1, (int) rt.getProperty ("res", (int) Res::S16));
+        row.loopLength = rt.getProperty ("loop", 0);
+        for (const auto st : rt)
+        {
+            Step s;
+            s.velocity = st.getProperty ("v", 100); s.accent = st.getProperty ("acc", false);
+            s.probability = st.getProperty ("p", 100); s.ratchet = st.getProperty ("r", 1);
+            s.pitch = st.getProperty ("pitch", 0); s.gate = st.getProperty ("gate", 100);
+            s.nudgeMs = st.getProperty ("nudge", 0); s.slice = st.getProperty ("slice", -1);
+            s.cond.type = (CondType) (int) st.getProperty ("ct", 0); s.cond.a = st.getProperty ("ca", 1); s.cond.b = st.getProperty ("cb", 1);
+            s.lockMask = (uint32_t) (int) st.getProperty ("lm", 0);
+            juce::StringArray locks;
+            locks.addTokens (st.getProperty ("locks").toString(), ",", {});
+            for (int k = 0; k < locks.size() && k < (int) s.locks.size(); ++k) s.locks[(size_t) k] = locks[k].getFloatValue();
+            row.steps[(int) st.getProperty ("i", 0)] = s;
+        }
+    }
+    return P;
+}
+
 juce::ValueTree PullupSelectaProcessor::patternsToTree() const
 {
     juce::ValueTree pts ("Patterns");
-    for (int i = 0; i < kSlots; ++i)
-    {
-        const auto& P = patterns[(size_t) i];
-        juce::ValueTree pt ("Pattern");
-        pt.setProperty ("len", P.length16, nullptr).setProperty ("preset", P.preset, nullptr)
-          .setProperty ("presetName", P.preset >= 0 ? juce::String::fromUTF8 (presets()[(size_t) P.preset].def.name) : juce::String(), nullptr);
-        for (int r = 0; r < kPads; ++r)
-        {
-            const auto& row = P.rows[(size_t) r];
-            juce::ValueTree rt ("Row");
-            rt.setProperty ("res", (int) row.res, nullptr).setProperty ("loop", row.loopLength, nullptr);
-            for (auto& [idx, s] : row.steps)
-            {
-                juce::ValueTree st ("Step");
-                st.setProperty ("i", idx, nullptr).setProperty ("v", s.velocity, nullptr).setProperty ("acc", s.accent, nullptr)
-                  .setProperty ("p", s.probability, nullptr).setProperty ("r", s.ratchet, nullptr).setProperty ("pitch", s.pitch, nullptr)
-                  .setProperty ("gate", s.gate, nullptr).setProperty ("nudge", s.nudgeMs, nullptr).setProperty ("slice", s.slice, nullptr)
-                  .setProperty ("ct", (int) s.cond.type, nullptr).setProperty ("ca", s.cond.a, nullptr).setProperty ("cb", s.cond.b, nullptr)
-                  .setProperty ("lm", (int) s.lockMask, nullptr);
-                juce::StringArray locks;
-                for (float l : s.locks) locks.add (juce::String (l));
-                st.setProperty ("locks", locks.joinIntoString (","), nullptr);
-                rt.appendChild (st, nullptr);
-            }
-            pt.appendChild (rt, nullptr);
-        }
-        pts.appendChild (pt, nullptr);
-    }
+    for (const auto& P : patterns) pts.appendChild (patternToTree (P), nullptr);
     return pts;
 }
 
 void PullupSelectaProcessor::patternsFromTree (const juce::ValueTree& pts)
 {
     for (int i = 0; i < kSlots && i < pts.getNumChildren(); ++i)
+        patterns[(size_t) i] = patternFromTree (pts.getChild (i));
+}
+
+//==============================================================================
+// User presets: one file per preset, shared by every installed version of the plugin.
+
+juce::File PullupSelectaProcessor::userPresetFolder() const
+{
+    if (userPresetDirOverride != juce::File()) return userPresetDirOverride;
+    auto base = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
+   #if JUCE_MAC
+    base = base.getChildFile ("Application Support");
+   #endif
+    return base.getChildFile ("Omnico Audio").getChildFile ("Pullup Selecta").getChildFile ("User Presets");
+}
+
+static juce::File presetFile (const juce::File& folder, const juce::String& name)
+{
+    return folder.getChildFile (juce::File::createLegalFileName (name) + ".pspreset");
+}
+
+juce::StringArray PullupSelectaProcessor::userPresetNames() const
+{
+    juce::StringArray names;
+    for (const auto& f : userPresetFolder().findChildFiles (juce::File::findFiles, false, "*.pspreset"))
+        if (auto xml = juce::XmlDocument::parse (f))
+            names.add (xml->getStringAttribute ("name", f.getFileNameWithoutExtension()));
+    names.sortNatural();
+    return names;
+}
+
+bool PullupSelectaProcessor::userPresetExists (const juce::String& name) const
+{
+    return presetFile (userPresetFolder(), name).existsAsFile();
+}
+
+juce::String PullupSelectaProcessor::saveUserPreset (const juce::String& name)
+{
+    const auto clean = name.trim();
+    if (clean.isEmpty()) return "Give the preset a name.";
+    const auto folder = userPresetFolder();
+    if (! folder.createDirectory()) return "Couldn't create the user preset folder: " + folder.getFullPathName();
+
+    Pattern P;
+    edit ([&] { P = patterns[(size_t) sequencer.currentSlot()]; });
+    const int basedOn = P.preset;
+    P.preset = -1;
+    P.userPreset = clean.toStdString();
+
+    juce::ValueTree root ("PullupSelectaPreset");
+    root.setProperty ("name", clean, nullptr)
+        .setProperty ("bpm", internalBpm.load(), nullptr)
+        .setProperty ("swing", sequencer.grooves()[kPresetSwingIndex].swing, nullptr)
+        .setProperty ("basedOn", basedOn >= 0 ? juce::String::fromUTF8 (presets()[(size_t) basedOn].def.name) : juce::String(), nullptr)
+        .setProperty ("savedBy", JucePlugin_VersionString, nullptr);
+    root.appendChild (patternToTree (P), nullptr);
+    auto xml = root.createXml();
+    if (xml == nullptr || ! xml->writeTo (presetFile (folder, clean))) return "Couldn't write the preset file.";
+
+    edit ([&] { auto& cur = patterns[(size_t) sequencer.currentSlot()]; cur.preset = -1; cur.userPreset = P.userPreset; });
+    baselines[(size_t) sequencer.currentSlot()] = P;
+    return {};
+}
+
+bool PullupSelectaProcessor::loadUserPreset (const juce::String& name, bool setFeel)
+{
+    auto xml = juce::XmlDocument::parse (presetFile (userPresetFolder(), name));
+    if (xml == nullptr) return false;
+    const auto root = juce::ValueTree::fromXml (*xml);
+    const auto pt = root.getChildWithName ("Pattern");
+    if (! pt.isValid()) return false;
+    Pattern P = patternFromTree (pt);
+    P.preset = -1;
+    P.userPreset = root.getProperty ("name", name).toString().toStdString();
+    edit ([&]
     {
-        const auto pt = pts.getChild (i);
-        Pattern P;
-        P.length16 = juce::jlimit (1, 64, (int) pt.getProperty ("len", 16));
-        P.preset = -1;
-        if (pt.hasProperty ("presetName")) P.preset = findPreset (pt.getProperty ("presetName").toString().toStdString());
-        else if (const int legacy = pt.getProperty ("preset", -1); legacy >= 0 && legacy < (int) std::size (kLegacyPresetOrder))
-            P.preset = findPreset (kLegacyPresetOrder[legacy]); // saved by 1.0-1.2, which stored the list position
-        for (int r = 0; r < kPads && r < pt.getNumChildren(); ++r)
+        patterns[(size_t) sequencer.currentSlot()] = P;
+        if (setFeel) sequencer.grooves()[kPresetSwingIndex].swing = (double) root.getProperty ("swing", 0.58);
+    });
+    baselines[(size_t) sequencer.currentSlot()] = P;
+    if (setFeel)
+    {
+        internalBpm = (double) root.getProperty ("bpm", internalBpm.load());
+        if (auto* g = params.getParameter (ID::groove)) g->setValueNotifyingHost (g->convertTo0to1 ((float) kPresetSwingIndex));
+    }
+    return true;
+}
+
+juce::String PullupSelectaProcessor::renameUserPreset (const juce::String& from, const juce::String& to)
+{
+    const auto clean = to.trim();
+    if (clean.isEmpty()) return "Give the preset a name.";
+    const auto folder = userPresetFolder();
+    const auto src = presetFile (folder, from), dst = presetFile (folder, clean);
+    if (! src.existsAsFile()) return "That preset no longer exists.";
+    if (dst.existsAsFile() && dst != src) return "A user preset called \"" + clean + "\" already exists.";
+    auto xml = juce::XmlDocument::parse (src);
+    if (xml == nullptr) return "Couldn't read the preset file.";
+    xml->setAttribute ("name", clean);
+    if (auto* pt = xml->getChildByName ("Pattern")) pt->setAttribute ("userPreset", clean);
+    if (! xml->writeTo (dst)) return "Couldn't write the preset file.";
+    if (dst != src) src.deleteFile();
+    for (int i = 0; i < kSlots; ++i)
+        if (patterns[(size_t) i].userPreset == from.toStdString())
         {
-            const auto rt = pt.getChild (r);
-            auto& row = P.rows[(size_t) r];
-            row.res = (Res) juce::jlimit (0, (int) Res::Count - 1, (int) rt.getProperty ("res", (int) Res::S16));
-            row.loopLength = rt.getProperty ("loop", 0);
-            for (const auto st : rt)
-            {
-                Step s;
-                s.velocity = st.getProperty ("v", 100); s.accent = st.getProperty ("acc", false);
-                s.probability = st.getProperty ("p", 100); s.ratchet = st.getProperty ("r", 1);
-                s.pitch = st.getProperty ("pitch", 0); s.gate = st.getProperty ("gate", 100);
-                s.nudgeMs = st.getProperty ("nudge", 0); s.slice = st.getProperty ("slice", -1);
-                s.cond.type = (CondType) (int) st.getProperty ("ct", 0); s.cond.a = st.getProperty ("ca", 1); s.cond.b = st.getProperty ("cb", 1);
-                s.lockMask = (uint32_t) (int) st.getProperty ("lm", 0);
-                juce::StringArray locks;
-                locks.addTokens (st.getProperty ("locks").toString(), ",", {});
-                for (int k = 0; k < locks.size() && k < (int) s.locks.size(); ++k) s.locks[(size_t) k] = locks[k].getFloatValue();
-                row.steps[(int) st.getProperty ("i", 0)] = s;
-            }
+            edit ([&] { patterns[(size_t) i].userPreset = clean.toStdString(); });
+            if (baselines[(size_t) i]) baselines[(size_t) i]->userPreset = clean.toStdString();
         }
-        patterns[(size_t) i] = std::move (P);
+    return {};
+}
+
+bool PullupSelectaProcessor::deleteUserPreset (const juce::String& name)
+{
+    const bool ok = presetFile (userPresetFolder(), name).deleteFile();
+    for (int i = 0; i < kSlots; ++i)
+        if (patterns[(size_t) i].userPreset == name.toStdString())
+        {
+            edit ([&] { patterns[(size_t) i].userPreset.clear(); });
+            baselines[(size_t) i].reset();
+        }
+    return ok;
+}
+
+void PullupSelectaProcessor::loadInit()
+{
+    Pattern P;
+    P.preset = kInitPreset;
+    edit ([&] { patterns[(size_t) sequencer.currentSlot()] = P; });
+    baselines[(size_t) sequencer.currentSlot()] = P;
+}
+
+bool PullupSelectaProcessor::isModified (int slot) const
+{
+    const auto& b = baselines[(size_t) slot];
+    return b.has_value() && ! samePattern (patterns[(size_t) slot], *b);
+}
+
+juce::String PullupSelectaProcessor::presetDisplayName (int slot) const
+{
+    const auto& P = patterns[(size_t) slot];
+    juce::String n;
+    if (! P.userPreset.empty()) n = juce::String::fromUTF8 (P.userPreset.c_str());
+    else if (P.preset >= 0) n = juce::String::fromUTF8 (presets()[(size_t) P.preset].def.name);
+    else if (P.preset == kInitPreset) n = "Init";
+    else return P.empty() ? juce::String ("No preset") : juce::String ("Untitled");
+    return isModified (slot) ? n + "*" : n;
+}
+
+void PullupSelectaProcessor::refreshBaselines()
+{
+    for (int i = 0; i < kSlots; ++i)
+    {
+        const auto& P = patterns[(size_t) i];
+        baselines[(size_t) i].reset();
+        if (! P.userPreset.empty())
+        {
+            if (auto xml = juce::XmlDocument::parse (presetFile (userPresetFolder(), juce::String::fromUTF8 (P.userPreset.c_str()))))
+                if (auto pt = juce::ValueTree::fromXml (*xml).getChildWithName ("Pattern"); pt.isValid())
+                {
+                    Pattern b = patternFromTree (pt);
+                    b.preset = -1;
+                    b.userPreset = P.userPreset;
+                    baselines[(size_t) i] = b;
+                }
+        }
+        else if (P.preset >= 0) baselines[(size_t) i] = presets()[(size_t) P.preset].pattern;
+        else if (P.preset == kInitPreset) { Pattern b; b.preset = kInitPreset; baselines[(size_t) i] = b; }
     }
 }
 
@@ -385,7 +562,8 @@ juce::ValueTree PullupSelectaProcessor::padsToTree() const
          .setProperty ("res", p.resonance, nullptr).setProperty ("drive", p.drive, nullptr).setProperty ("vin", (int) p.vintage, nullptr)
          .setProperty ("choke", p.choke, nullptr).setProperty ("level", p.level, nullptr).setProperty ("pan", p.pan, nullptr)
          .setProperty ("acc", p.accent, nullptr).setProperty ("groove", p.followGroove, nullptr).setProperty ("mute", p.mute, nullptr)
-         .setProperty ("solo", p.solo, nullptr).setProperty ("slice", p.sliceOn, nullptr).setProperty ("slices", p.sliceCount, nullptr);
+         .setProperty ("solo", p.solo, nullptr).setProperty ("slice", p.sliceOn, nullptr).setProperty ("slices", p.sliceCount, nullptr)
+         .setProperty ("sfade", p.sliceFadeMs, nullptr);
 
         if (const auto& set = sampler.samples[(size_t) i])
         {
@@ -426,7 +604,7 @@ void PullupSelectaProcessor::padsFromTree (const juce::ValueTree& pads)
         p.vintage = (Vintage) (int) t.getProperty ("vin", 0); p.choke = t.getProperty ("choke", p.choke);
         p.level = t.getProperty ("level", 0.8f); p.pan = t.getProperty ("pan", 0.0f); p.accent = t.getProperty ("acc", 0.25f);
         p.followGroove = t.getProperty ("groove", true); p.mute = t.getProperty ("mute", false); p.solo = t.getProperty ("solo", false);
-        p.sliceOn = t.getProperty ("slice", p.sliceOn); p.sliceCount = t.getProperty ("slices", p.sliceCount);
+        p.sliceOn = t.getProperty ("slice", p.sliceOn); p.sliceCount = t.getProperty ("slices", p.sliceCount); p.sliceFadeMs = t.getProperty ("sfade", p.sliceFadeMs);
 
         std::shared_ptr<const SampleSet> set;
         if (t.hasProperty ("pcm"))
@@ -519,6 +697,7 @@ void PullupSelectaProcessor::setStateInformation (const void* data, int size)
         }
         patternsFromTree (pts);
         padsFromTree (pads);
+        refreshBaselines();
         sequencer.selectSlot ((int) root.getProperty ("slot", 0), true);
     }
     juce::MessageManager::callAsync ([alive = std::weak_ptr<int> (lifetime), this]

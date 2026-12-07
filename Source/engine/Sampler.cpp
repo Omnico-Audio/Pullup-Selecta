@@ -157,7 +157,11 @@ void Sampler::trigger (const TriggerEvent& e, int offset)
 
     v->peak = std::pow (std::clamp (e.velocity, 1.0f, 127.0f) / 127.0, 1.4) * 0.95;
     v->env = 0;
-    const double attackSamples = std::max (1.0, (p.attackMs / 1000.0 + 0.0015) * sr);
+    // Slices get a fade at both edges so chopped hits don't click; trimmed samples get a short one.
+    const double fadeMs = p.sliceOn ? std::max (0.0f, p.sliceFadeMs) : 2.0;
+    v->fadeOut = std::max (1.0, fadeMs / 1000.0 * sr);
+    const double attackMs = std::max ((double) p.attackMs, p.sliceOn ? fadeMs / 3.0 : 0.0);
+    const double attackSamples = std::max (1.0, (attackMs / 1000.0 + 0.0015) * sr);
     v->attackInc = v->peak / attackSamples;
     const double decaySec = lock (LockParam::Decay, p.decayMs) / 1000.0;
     v->decayCoef = std::exp (-1.0 / (std::max (0.001, decaySec / 4.6) * sr));
@@ -236,8 +240,10 @@ void Sampler::render (float* L, float* R, int n)
             }
             if (v.stage != Stage::Attack && v.env < 1e-5) { v.active = false; break; }
 
-            L[i] += xl * (float) v.env * v.gainL;
-            R[i] += xr * (float) v.env * v.gainR;
+            const double remaining = (v.endPos - v.pos) / v.inc;
+            const float edge = remaining < v.fadeOut ? (float) std::max (0.0, remaining / v.fadeOut) : 1.0f;
+            L[i] += xl * (float) v.env * v.gainL * edge;
+            R[i] += xr * (float) v.env * v.gainR * edge;
         }
         v.delay = 0;
         if (v.fadeAt >= 0) v.fadeAt = 0;

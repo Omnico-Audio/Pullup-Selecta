@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 # Every release bumps the minor version (1.1 -> 1.2). Each major.minor version becomes a separate plugin
 # ("Pullup Selecta 1.2") with its own plugin code and bundle ID, so versions install and load side by side.
 # The patch number (1.2.0 -> 1.2.1) is for rebuilds of the same version and replaces it in place.
-project(PullupSelecta VERSION 1.3.0 LANGUAGES C CXX)
+project(PullupSelecta VERSION 1.4.0 LANGUAGES C CXX)
 
 set(PS_VERSION_SHORT "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}")
 set(PS_PRODUCT_NAME "Pullup Selecta ${PS_VERSION_SHORT}")
@@ -33,6 +33,7 @@ add_library(ps_engine STATIC
     Source/engine/Sequencer.cpp
     Source/engine/Sampler.cpp
     Source/engine/Fills.cpp
+    Source/engine/PatternTools.cpp
     Source/engine/PlaceholderKit.cpp)
 target_include_directories(ps_engine PUBLIC Source/engine)
 set_target_properties(ps_engine PROPERTIES POSITION_INDEPENDENT_CODE ON)

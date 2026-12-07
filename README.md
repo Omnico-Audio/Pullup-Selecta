@@ -31,7 +31,10 @@ Pushing a `vx.y.0` tag from your own machine works too: CI then creates the rele
 - **Sound per pad**: tune, start and end, reverse, one-shot or gated playback, attack and decay, low-, high- or band-pass filter, drive, MPC60, SP-1200 and S950 style character modes, choke groups, slicing (even or by transients), level, pan and accent boost.
 - **Bus compressor** and master level.
 - **83 pattern presets** in 10 families (UK garage, minimal garage, house, minimal and micro, breaks, bass music, jungle, drum and bass, global roots, experimental), each with its origin, who popularised it and a key record. The preset menu has a submenu per family. Loading a preset can set the tempo and swing as well. The research behind every style, with sources and confidence ratings, is in [docs/PRESETS.md](docs/PRESETS.md).
-- **Step brightness follows velocity**, so ghost notes read faint. The waveform is coloured by loudness, from sage for quiet parts to coral for the peaks.
+- **Step brightness follows velocity**, so ghost notes read faint. The waveform is coloured by loudness, from deep sage for quiet parts through gold to coral for the peaks. Slices fade in and out (8 ms by default) so they don't click.
+- **User presets**: a User submenu with Init, your own presets, Write, Duplicate, Rename and Delete. Edited patterns show an asterisk. Factory presets can't be overwritten.
+- **Mutate** makes a few small, genre-safe changes to the pattern without moving its anchors (kicks on the beat, the backbeat, accents).
+- **Bank B folds away** when a pattern doesn't use it; click its header to show it.
 - **State is saved with your project**, including any samples you've loaded (embedded as 16-bit PCM).
 
 ## MIDI map
@@ -47,6 +50,8 @@ Pushing a `vx.y.0` tag from your own machine works too: CI then creates the rele
 - Click a step to turn it on or off. **Right-click** (or Alt-click) a step to select it and open the Step tab.
 - With a step selected, turning Tune, Start, Decay, Cutoff, Resonance or Drive on the Pad tab **locks** that value to the step. The knob label turns gold, and the step shows a dot.
 - Click a pad name to select it and hear it.
+- Raising the step count repeats the beat into the new bars.
+- **Write** saves the pattern to your User presets. Right-click the preset name to write, duplicate, rename or delete. Right-clicking items inside the open menu isn't possible with the menus the plugin uses, so those actions also sit at the bottom of the User submenu.
 - Drop an audio file onto a row to load it onto that pad. Drop **several files or a folder** (up to 16 samples) to fill consecutive pads from that row, in filename order. Dropped outside the rows, they fill the set from pad 1. **Load sample…** takes several files or a folder too.
 
 ## Project layout

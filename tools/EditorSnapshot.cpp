@@ -11,7 +11,6 @@ int main (int argc, char** argv)
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
     auto* e = dynamic_cast<PullupSelectaEditor*> (ed.get());
     if (argc > 2) e->selectStep (4, 6);
-    e->setSize (1240, 860);
     auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
     juce::File out (argv[1]); out.deleteFile();
     juce::FileOutputStream os (out); juce::PNGImageFormat png; png.writeImageToStream (img, os);
