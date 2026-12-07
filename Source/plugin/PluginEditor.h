@@ -32,6 +32,8 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
     void refreshControls();
     int rowAt (int y) const;
 
@@ -41,6 +43,9 @@ private:
     int rowTop (int r) const { return headH * (r / 8 + 1) + rowH * r; }
     juce::Rectangle<int> stepsArea (int r) const;
     PullupSelectaEditor& ed;
+    // Click-and-drag on a hit: up raises its velocity, down lowers it. A click without a drag toggles.
+    int dragRow = -1, dragIdx = -1, dragStartVel = 100;
+    bool dragCreated = false, dragMoved = false;
     std::array<juce::ComboBox, ps::kPads> res;
     std::array<juce::TextButton, ps::kPads> muteB, soloB;
 };

@@ -419,6 +419,39 @@ static void testSliceFade()
     };
     CHECK (tailPeak (0.f) > 0.2f);
     CHECK (tailPeak (8.f) < 0.05f);
+
+    // The same fade applies when a hit is cut by its end point, its decay running out, or a choke.
+    auto lastMs = [&] (auto setup, int cutAt)
+    {
+        s.allNotesOff();
+        s.params[3] = PadParams {};
+        setup (s.params[3]);
+        TriggerEvent e; e.pad = 3; e.velocity = 127;
+        std::vector<float> L (24000, 0.f), R (24000, 0.f);
+        s.trigger (e, 0);
+        if (cutAt > 0)
+        {
+            s.render (L.data(), R.data(), cutAt);
+            s.params[4] = s.params[3]; s.samples[4] = s.samples[3];
+            TriggerEvent c; c.pad = 4; c.velocity = 1; // a near-silent hit in the same choke group
+            s.trigger (c, 0);
+            std::vector<float> L2 (24000, 0.f), R2 (24000, 0.f);
+            s.render (L2.data(), R2.data(), 24000);
+            float mx = 0, jump = 0; // largest sample-to-sample step right after the choke
+            for (int i = 1; i < 2000; ++i) { mx = std::max (mx, std::abs (L2[(size_t) i])); jump = std::max (jump, std::abs (L2[(size_t) i] - L2[(size_t) i - 1])); }
+            return jump; // a sine at 0.05 rad/sample moves at most 0.04 per sample; a hard cut from 0.8 jumps far more
+        }
+        s.render (L.data(), R.data(), 24000);
+        // How loud the last 0.4 ms is compared with the hit's peak: a hard cut stays loud right to the end.
+        int last = 0; float peak = 0;
+        for (int i = 0; i < 24000; ++i) { if (std::abs (L[(size_t) i]) > 1e-7f) last = i; peak = std::max (peak, std::abs (L[(size_t) i])); }
+        float tail = 0;
+        for (int i = std::max (0, last - 20); i <= last; ++i) tail = std::max (tail, std::abs (L[(size_t) i]));
+        return tail / std::max (1e-6f, peak);
+    };
+    CHECK (lastMs ([] (PadParams& p) { p.end = 0.25f; p.decayMs = 4000; }, 0) < 0.05f);        // end point
+    CHECK (lastMs ([] (PadParams& p) { p.decayMs = 80; p.drive = 1; }, 0) < 0.05f);            // decay runs out (driven loud)
+    CHECK (lastMs ([] (PadParams& p) { p.decayMs = 4000; p.choke = 1; }, 6000) < 0.06f);     // choked mid-note
 }
 
 int main()

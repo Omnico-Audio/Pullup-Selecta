@@ -31,7 +31,7 @@ Pushing a `vx.y.0` tag from your own machine works too: CI then creates the rele
 - **Sound per pad**: tune, start and end, reverse, one-shot or gated playback, attack and decay, low-, high- or band-pass filter, drive, MPC60, SP-1200 and S950 style character modes, choke groups, slicing (even or by transients), level, pan and accent boost.
 - **Bus compressor** and master level.
 - **83 pattern presets** in 10 families (UK garage, minimal garage, house, minimal and micro, breaks, bass music, jungle, drum and bass, global roots, experimental), each with its origin, who popularised it and a key record. The preset menu has a submenu per family. Loading a preset can set the tempo and swing as well. The research behind every style, with sources and confidence ratings, is in [docs/PRESETS.md](docs/PRESETS.md).
-- **Step brightness follows velocity**, so ghost notes read faint. The waveform is coloured by loudness, from deep sage for quiet parts through gold to coral for the peaks. Slices fade in and out (8 ms by default) so they don't click.
+- **Step brightness follows velocity**, so ghost notes read faint. The waveform is coloured by loudness, from deep sage for quiet parts through gold to coral for the peaks. Every hit fades out (8 ms by default) wherever it's cut short, and slices fade in too, so nothing clicks.
 - **User presets**: a User submenu with Init, your own presets, Write, Duplicate, Rename and Delete. Edited patterns show an asterisk. Factory presets can't be overwritten.
 - **Mutate** makes a few small, genre-safe changes to the pattern without moving its anchors (kicks on the beat, the backbeat, accents).
 - **Bank B folds away** when a pattern doesn't use it; click its header to show it.
@@ -47,7 +47,7 @@ Pushing a `vx.y.0` tag from your own machine works too: CI then creates the rele
 
 ## Editing in the plugin
 
-- Click a step to turn it on or off. **Right-click** (or Alt-click) a step to select it and open the Step tab.
+- Click a step to turn it on or off. **Click and drag a hit up or down** to change its velocity (Shift for fine steps); louder hits are drawn larger and brighter. **Right-click** (or Alt-click) a step to select it and open the Step tab.
 - With a step selected, turning Tune, Start, Decay, Cutoff, Resonance or Drive on the Pad tab **locks** that value to the step. The knob label turns gold, and the step shows a dot.
 - Click a pad name to select it and hear it.
 - Raising the step count repeats the beat into the new bars.

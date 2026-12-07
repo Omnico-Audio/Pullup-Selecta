@@ -13,7 +13,8 @@ Plugin name `Pullup Selecta 1.4` · plugin code `Ps14` · bundle ID `com.omnicoa
 - **Mutate.** Makes 3-5 small changes in the style of the pattern: velocity nudges, ghost notes beside texture hits, a hat or shaker roll, a chance setting, a hit moved by one step, or a busy row thinned. Anchors never move: kicks on the beat, the backbeat snare or clap, and accented hits. Mutate again for another variation, or Write to keep it.
 - **Longer patterns repeat the beat.** Raising the step count copies the existing bars into the new ones instead of leaving them empty. Rows with their own loop length are left alone.
 - **Bank B folds away** when the pattern doesn't use it, and the window gets shorter. Click the Bank B header to show or hide it. It opens on its own when a preset uses it or you drop samples onto pads 9-16.
-- **Slice fade.** Slices fade in and out over 8 ms by default, so chopped hits no longer click. The Pad tab has a Slice fade control (0-50 ms) for each pad.
+- **Drag to set velocity.** Click and hold a hit, then drag up to make it louder or down to make it quieter (hold Shift for fine steps). The value shows above the hit while you drag. A plain click still turns a hit on or off. Hits are drawn larger and brighter the louder they are.
+- **No clicks when a sound is cut short.** Every hit now ends with a short fade (8 ms by default) wherever it stops early: at its end point, a slice edge, the end of its decay, the end of a gated note, or when a choke group cuts it (closed hat cutting the open hat, for example). Slices also fade in. The Pad tab's **Fade** control (0-50 ms) sets it per pad.
 - **Re-roll** (was Reseed) gives humanize a new set of timing and velocity nudges at the same amount. Its tooltip now says so.
 - **Higher-contrast waveform**: deep sage for quiet tails, through gold, to bright coral at the peaks.
 

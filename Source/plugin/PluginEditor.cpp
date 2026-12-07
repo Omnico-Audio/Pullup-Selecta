@@ -209,7 +209,19 @@ void GridView::paint (juce::Graphics& g)
             if (disabled) c = Col::off.withAlpha (0.25f);
             if (idx == ph && ! disabled) c = st ? c.brighter (0.45f) : juce::Colour (0xff3e3e3e);
             g.setColour (c);
-            g.fillRoundedRectangle (cell, 3.5f);
+            if (st && ! disabled)
+            {
+                // Size follows velocity as well as brightness, so drags read at a glance.
+                const float v = st->accent ? 1.f : (float) st->velocity / 127.f;
+                const float sc = 0.5f + 0.5f * v;
+                auto inner = cell.withSizeKeepingCentre (cell.getWidth() * sc, cell.getHeight() * sc);
+                g.setColour (Col::off);
+                g.fillRoundedRectangle (cell, 3.5f);
+                g.setColour (c);
+                g.fillRoundedRectangle (inner, 3.5f * sc);
+            }
+            else
+                g.fillRoundedRectangle (cell, 3.5f);
             if (st && st->accent)
             {
                 g.setColour (juce::Colours::white.withAlpha (0.4f));
@@ -224,6 +236,12 @@ void GridView::paint (juce::Graphics& g)
             {
                 g.setColour (Col::ink);
                 g.drawRoundedRectangle (cell.expanded (1.5f), 4.f, 1.5f);
+            }
+            if (st && r == dragRow && idx == dragIdx && dragMoved)
+            {
+                g.setColour (Col::ink);
+                g.setFont (juce::FontOptions (11.f, juce::Font::bold));
+                g.drawText (juce::String (st->velocity), cell.expanded (0, 14).withTrimmedBottom ((int) cell.getHeight() + 14), juce::Justification::centred);
             }
             if (st)
             {
@@ -254,8 +272,41 @@ void GridView::mouseDown (const juce::MouseEvent& e)
     const int idx = ed.page * per + k;
     if (idx >= P.stepCount (r)) return;
 
-    if (e.mods.isPopupMenu() || e.mods.isAltDown()) ed.selectStep (r, idx);
-    else ed.toggleStep (r, idx);
+    if (e.mods.isPopupMenu() || e.mods.isAltDown()) { ed.selectStep (r, idx); return; }
+
+    // New hits appear straight away (so a drag can shape them); existing hits are removed on release only if not dragged.
+    auto& steps = ed.pattern().rows[(size_t) r].steps;
+    dragRow = r; dragIdx = idx; dragMoved = false;
+    dragCreated = steps.count (idx) == 0;
+    if (dragCreated) ed.toggleStep (r, idx);
+    dragStartVel = steps.count (idx) ? steps.at (idx).velocity : 100;
+}
+
+void GridView::mouseDrag (const juce::MouseEvent& e)
+{
+    if (dragRow < 0) return;
+    const int dy = -e.getDistanceFromDragStartY();
+    if (! dragMoved && std::abs (dy) < 4) return;
+    dragMoved = true;
+    // About 1 velocity per pixel; hold Shift for fine control.
+    const float perPx = e.mods.isShiftDown() ? 0.25f : 1.f;
+    const int v = juce::jlimit (1, 127, dragStartVel + (int) std::lround (dy * perPx));
+    ed.proc.edit ([&]
+    {
+        auto& steps = ed.pattern().rows[(size_t) dragRow].steps;
+        if (auto it = steps.find (dragIdx); it != steps.end()) it->second.velocity = v;
+    });
+    repaint();
+}
+
+void GridView::mouseUp (const juce::MouseEvent&)
+{
+    if (dragRow < 0) return;
+    const int r = dragRow, idx = dragIdx;
+    dragRow = dragIdx = -1;
+    if (! dragMoved && ! dragCreated) ed.toggleStep (r, idx); // plain click on a hit: remove it
+    if (dragMoved && r == ed.selPad && idx == ed.selStep) ed.refreshPanel();
+    repaint();
 }
 
 //==============================================================================
@@ -867,12 +918,12 @@ void PullupSelectaEditor::buildPanel()
     };
     for (auto* t : { &reverseT, &sliceT, &accentT, &grooveT }) addChildComponent (t);
     reverseT.onClick = [this] { if (! refreshing) proc.edit ([&] { proc.sampler.params[(size_t) selPad].reverse = reverseT.getToggleState(); }); };
-    sliceT.onClick = [this] { if (! refreshing) proc.edit ([&] { proc.sampler.params[(size_t) selPad].sliceOn = sliceT.getToggleState(); }); sliceFade.setEnabled (sliceT.getToggleState()); wave.repaint(); };
+    sliceT.onClick = [this] { if (! refreshing) proc.edit ([&] { proc.sampler.params[(size_t) selPad].sliceOn = sliceT.getToggleState(); }); wave.repaint(); };
     sliceFade.setSliderStyle (juce::Slider::LinearBar);
     sliceFade.setRange (0, 50, 1);
     sliceFade.setColour (juce::Slider::trackColourId, Col::gold.withAlpha (0.55f));
-    sliceFade.textFromValueFunction = [] (double v) { return "Slice fade " + juce::String ((int) v) + " ms"; };
-    sliceFade.setTooltip ("Fades each slice in and out so chopped hits don't click. Around 5-15 ms keeps the punch; 0 is a hard cut.");
+    sliceFade.textFromValueFunction = [] (double v) { return "Fade " + juce::String ((int) v) + " ms"; };
+    sliceFade.setTooltip ("Fades the end of every hit wherever it gets cut short (end point, slice edge, decay, gate or choke), and the start of slices, so nothing clicks. Around 5-15 ms keeps the punch; 0 is a hard cut.");
     sliceFade.onValueChange = [this] { if (! refreshing) proc.edit ([&] { proc.sampler.params[(size_t) selPad].sliceFadeMs = (float) sliceFade.getValue(); }); };
     addChildComponent (sliceFade);
     for (auto* b : { &loadB, &resetB, &clearLocksB, &deleteB }) addChildComponent (b);
@@ -1076,7 +1127,6 @@ void PullupSelectaEditor::refreshPanel()
     slicesBox.setSelectedId (p.sliceCount <= 0 ? 100 : p.sliceCount, juce::dontSendNotification);
     reverseT.setToggleState (p.reverse, juce::dontSendNotification);
     sliceFade.setValue (p.sliceFadeMs, juce::dontSendNotification);
-    sliceFade.setEnabled (p.sliceOn);
     sliceT.setToggleState (p.sliceOn, juce::dontSendNotification);
 
     if (st)

@@ -40,7 +40,7 @@ struct PadParams
     bool followGroove = true, mute = false, solo = false;
     bool sliceOn = false;
     int sliceCount = 8;    // 0 = automatic (transients)
-    float sliceFadeMs = 8; // fade at the edges of each slice so chops don't click
+    float sliceFadeMs = 8; // fade wherever a hit ends early (end point, slice, decay, gate, choke) so nothing clicks
 };
 
 /** A pad's audio, prepared for playback: the original plus processed forward and reversed copies. */

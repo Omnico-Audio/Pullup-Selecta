@@ -138,6 +138,7 @@ void Sampler::trigger (const TriggerEvent& e, int offset)
         for (auto& v : voices)
             if (v.active && v.choke == p.choke && v.stage != Stage::Off)
                 v.fadeAt = std::max (offset, v.delay);
+    const double fadeMs = std::max (0.0f, p.sliceFadeMs);
 
     Voice* v = nullptr;
     for (auto& c : voices) if (! c.active) { v = &c; break; }
@@ -157,8 +158,7 @@ void Sampler::trigger (const TriggerEvent& e, int offset)
 
     v->peak = std::pow (std::clamp (e.velocity, 1.0f, 127.0f) / 127.0, 1.4) * 0.95;
     v->env = 0;
-    // Slices get a fade at both edges so chopped hits don't click; trimmed samples get a short one.
-    const double fadeMs = p.sliceOn ? std::max (0.0f, p.sliceFadeMs) : 2.0;
+    // Every way a hit can end (end point, slice edge, decay, gate, choke) finishes with the same short linear fade, so nothing clicks.
     v->fadeOut = std::max (1.0, fadeMs / 1000.0 * sr);
     const double attackMs = std::max ((double) p.attackMs, p.sliceOn ? fadeMs / 3.0 : 0.0);
     const double attackSamples = std::max (1.0, (attackMs / 1000.0 + 0.0015) * sr);
@@ -205,9 +205,8 @@ void Sampler::render (float* L, float* R, int n)
         {
             if (v.fadeAt >= 0 && i >= v.fadeAt)
             {
-                v.stage = Stage::Release;
-                v.releaseCoef = std::exp (-1.0 / (0.006 * sr));
-                v.lifeLeft = std::min<int64_t> (v.lifeLeft, (int64_t) (0.05 * sr));
+                // Choked: fade out over the pad's fade time from here.
+                v.lifeLeft = std::min<int64_t> (v.lifeLeft, (int64_t) v.fadeOut);
                 v.fadeAt = -1;
             }
             if (v.pos >= v.endPos || v.pos >= frames - 1 || v.lifeLeft-- <= 0) { v.active = false; break; }
@@ -240,7 +239,7 @@ void Sampler::render (float* L, float* R, int n)
             }
             if (v.stage != Stage::Attack && v.env < 1e-5) { v.active = false; break; }
 
-            const double remaining = (v.endPos - v.pos) / v.inc;
+            const double remaining = std::min ((v.endPos - v.pos) / v.inc, (double) v.lifeLeft);
             const float edge = remaining < v.fadeOut ? (float) std::max (0.0, remaining / v.fadeOut) : 1.0f;
             L[i] += xl * (float) v.env * v.gainL * edge;
             R[i] += xr * (float) v.env * v.gainR * edge;
