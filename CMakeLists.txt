@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 # Every release bumps the minor version (1.1 -> 1.2). Each major.minor version becomes a separate plugin
 # ("Pullup Selecta 1.2") with its own plugin code and bundle ID, so versions install and load side by side.
 # The patch number (1.2.0 -> 1.2.1) is for rebuilds of the same version and replaces it in place.
-project(PullupSelecta VERSION 1.4.0 LANGUAGES C CXX)
+project(PullupSelecta VERSION 1.5.0 LANGUAGES C CXX)
 
 set(PS_VERSION_SHORT "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}")
 set(PS_PRODUCT_NAME "Pullup Selecta ${PS_VERSION_SHORT}")
@@ -41,11 +41,27 @@ if(NOT MSVC)
     target_compile_options(ps_engine PRIVATE -Wall -Wextra)
 endif()
 
+# Core-sample analysis (from Sample Chopper): finds every sound in a long recording and sorts it by type.
+# Plain C++, no JUCE.
+add_library(chopper_core STATIC
+    Source/chopper/core/FrameAnalyzer.cpp
+    Source/chopper/core/Segmenter.cpp
+    Source/chopper/core/SoundClassifier.cpp
+    Source/chopper/core/LevelMatcher.cpp
+    Source/chopper/core/ChopperEngine.cpp)
+target_include_directories(chopper_core PUBLIC Source/chopper/core)
+set_target_properties(chopper_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+if(MSVC)
+    target_compile_definitions(chopper_core PUBLIC _USE_MATH_DEFINES)
+endif()
+
 if(PS_BUILD_TESTS)
     enable_testing()
     add_executable(ps_engine_tests tests/EngineTests.cpp)
     target_link_libraries(ps_engine_tests PRIVATE ps_engine)
     add_test(NAME engine COMMAND ps_engine_tests)
+    add_executable(chopper_tests tests/chopper/test_engine.cpp)
+    target_link_libraries(chopper_tests PRIVATE chopper_core)
 endif()
 
 # ---------------------------------------------------------------------------
@@ -91,7 +107,10 @@ if(PS_BUILD_PLUGIN)
 
     target_sources(PullupSelecta PRIVATE
         Source/plugin/PluginProcessor.cpp
-        Source/plugin/PluginEditor.cpp)
+        Source/plugin/PluginEditor.cpp
+        Source/plugin/CoreRecording.cpp
+        Source/chopper/juce/ChopperSession.cpp)
+    target_include_directories(PullupSelecta PRIVATE Source/chopper)
 
     target_compile_definitions(PullupSelecta PUBLIC
         JUCE_WEB_BROWSER=0
@@ -100,12 +119,13 @@ if(PS_BUILD_PLUGIN)
         JUCE_USE_MP3AUDIOFORMAT=1
         JUCE_DISPLAY_SPLASH_SCREEN=0)
     if(UNIX AND NOT APPLE)
-        target_compile_definitions(PullupSelecta PUBLIC JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0 JUCE_USE_XINPUT=0 JUCE_USE_XRENDER=0)
+        target_compile_definitions(PullupSelecta PUBLIC JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0 JUCE_USE_XINPUT=0 JUCE_USE_XRENDER=0)
     endif()
 
     target_link_libraries(PullupSelecta
         PRIVATE
             ps_engine
+            chopper_core
             juce::juce_audio_utils
             juce::juce_audio_formats
         PUBLIC
@@ -119,6 +139,7 @@ if(PS_BUILD_PLUGIN AND PS_BUILD_TESTS)
     add_executable(ps_plugin_tests tests/PluginTests.cpp)
     target_include_directories(ps_plugin_tests PRIVATE $<TARGET_PROPERTY:PullupSelecta,INCLUDE_DIRECTORIES>)
     target_compile_definitions(ps_plugin_tests PRIVATE $<TARGET_PROPERTY:PullupSelecta,COMPILE_DEFINITIONS>)
+    target_include_directories(ps_plugin_tests PRIVATE tests)
     target_link_libraries(ps_plugin_tests PRIVATE PullupSelecta)
     add_test(NAME plugin COMMAND ps_plugin_tests)
 endif()
@@ -128,5 +149,6 @@ if(PS_BUILD_PLUGIN AND PS_BUILD_SNAPSHOT)
     add_executable(ps_editor_snapshot tools/EditorSnapshot.cpp)
     target_include_directories(ps_editor_snapshot PRIVATE $<TARGET_PROPERTY:PullupSelecta,INCLUDE_DIRECTORIES>)
     target_compile_definitions(ps_editor_snapshot PRIVATE $<TARGET_PROPERTY:PullupSelecta,COMPILE_DEFINITIONS>)
+    target_include_directories(ps_editor_snapshot PRIVATE tests)
     target_link_libraries(ps_editor_snapshot PRIVATE PullupSelecta)
 endif()

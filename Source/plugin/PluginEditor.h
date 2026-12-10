@@ -6,6 +6,12 @@ namespace Col
 {
 const juce::Colour bg { 0xff121212 }, panel { 0xff1b1b1b }, off { 0xff272727 }, edge { 0xff2f2f2f },
                    gold { 0xffd9a441 }, gold2 { 0xfff3c969 }, ink { 0xffececec }, mute { 0xff8a8a8a };
+inline juce::Colour soundType (int t) // core recording: Kick, Snare, Hat, Rim, Tom/Bell, Shaker, Tone, Texture
+{
+    static const juce::Colour c[] { juce::Colour (0xffe0795a), juce::Colour (0xfff3c969), juce::Colour (0xff6fc3d6), juce::Colour (0xffc9c2b4),
+                                    juce::Colour (0xffb08ae0), juce::Colour (0xff8fb07a), juce::Colour (0xffe58fb0), juce::Colour (0xff6f8fe0) };
+    return c[juce::jlimit (0, 7, t)];
+}
 inline juce::Colour family (int f)
 {
     static const juce::Colour c[] { juce::Colour (0xffd9a441), juce::Colour (0xffc9c2b4), juce::Colour (0xffe0795a), juce::Colour (0xff8fb07a) };
@@ -25,9 +31,15 @@ public:
 class PullupSelectaEditor;
 
 /** The 16-row arrangement grid. */
-class GridView : public juce::Component
+class GridView : public juce::Component, public juce::DragAndDropTarget
 {
 public:
+    bool isInterestedInDragSource (const SourceDetails&) override;
+    void itemDragMove (const SourceDetails&) override;
+    void itemDragExit (const SourceDetails&) override;
+    void itemDropped (const SourceDetails&) override;
+    void paintOverChildren (juce::Graphics&) override;
+    int dropRow = -1;
     explicit GridView (PullupSelectaEditor&);
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -59,7 +71,41 @@ private:
     PullupSelectaEditor& ed;
 };
 
+/** The whole core recording, with every sound it found marked in its type's colour.
+    Wheel zooms, drag empty space to scroll, click a sound to hear it, drag a sound onto a pad row,
+    double-click to put it on the selected pad. Chips along the top show the count per type and filter. */
+class CoreMapView : public juce::Component, public juce::TooltipClient
+{
+public:
+    explicit CoreMapView (PullupSelectaEditor& e) : ed (e) {}
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    juce::String getTooltip() override;
+    void resetView() { viewStart = 0; viewLen = 1; filter = -1; selected = hovered = -1; }
+    int selected = -1;
+    static constexpr int chipH = 20;
+
+private:
+    PullupSelectaEditor& ed;
+    double viewStart = 0, viewLen = 1; // visible part of the recording, as fractions
+    int filter = -1, hovered = -1;
+    double dragStartView = 0;
+    int pressed = -1;
+    bool scrolling = false, dragging = false;
+    std::vector<juce::Rectangle<float>> chipRects;
+    juce::Rectangle<float> mapArea() const { return getLocalBounds().toFloat().withTrimmedTop ((float) chipH + 2); }
+    int sliceAt (juce::Point<float>) const;
+    double xToFrac (float x) const;
+    float fracToX (double f) const;
+};
+
 class PullupSelectaEditor : public juce::AudioProcessorEditor,
+                            public juce::DragAndDropContainer,
                             public juce::FileDragAndDropTarget,
                             private juce::Timer
 {
@@ -74,6 +120,7 @@ public:
     void filesDropped (const juce::StringArray& files, int x, int y) override;
 
     friend class GridView;
+    friend class CoreMapView;
     PullupSelectaProcessor& proc;
     int selPad = 0, selStep = -1, page = 0, nameCheck = 0;
     bool bankBOpen = true;
@@ -86,6 +133,12 @@ public:
     void refreshPanel();
     void showMessage (const juce::String&);
     void loadFiles (int startPad, const juce::Array<juce::File>& items);
+    void showTab (int t) { setTab (t); }
+    // Core recording
+    void chooseCoreRecording();
+    void startCoreAnalysis (const juce::File& f, bool fillAfter);
+    void refreshCoreStrip();
+    void showRetakeMenu();
 
 private:
     void timerCallback() override;
@@ -142,7 +195,14 @@ private:
         juce::Slider s;
         juce::Label l;
     };
-    std::array<juce::TextButton, 3> tabs;
+    std::array<juce::TextButton, 4> tabs;
+    CoreMapView coreMap { *this };
+    juce::TextButton coreLoadB { "Load recording..." }, coreReB { "Analyse again" }, corePrevB { juce::String::fromUTF8 ("\xe2\x97\x80") },
+                     coreNextB { juce::String::fromUTF8 ("\xe2\x96\xb6") }, coreRetakeB { "Retake as..." }, coreFillAllB { "Fill all 16" },
+                     coreFillAB { "Fill Bank A" }, coreFillBB { "Fill Bank B" };
+    juce::Label coreInfo, corePadInfo, coreSensL, coreVarL;
+    juce::Slider coreSens, coreVar;
+    juce::TooltipWindow tooltipWindow { this, 700 };
     int tab = 0;
     juce::Label panelTitle, message, lockInfo;
     std::vector<std::unique_ptr<Knob>> padKnobs, stepKnobs, mixKnobs;

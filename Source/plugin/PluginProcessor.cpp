@@ -166,6 +166,7 @@ void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         }
     }
     sampler.render (L, R, n);
+    renderPreview (L, R, n);
     if (R == L) buffer.applyGain (0.5f);
 }
 
@@ -204,6 +205,7 @@ juce::String PullupSelectaProcessor::loadSampleFile (int pad, const juce::File& 
         p.name = file.getFileNameWithoutExtension().substring (0, 16).toStdString();
         p.start = 0; p.end = 1;
     });
+    padFromCore[(size_t) pad] = false;
     return total > frames ? file.getFileName() + " is longer than 30 seconds, so only the first 30 seconds were kept." : juce::String();
 }
 
@@ -269,6 +271,7 @@ void PullupSelectaProcessor::restorePlaceholder (int pad)
     const auto& s = placeholderSounds()[(size_t) pad];
     auto set = makeSampleSet (synthesizePlaceholder (s.key), sampler.params[(size_t) pad].vintage, s.key);
     edit ([&] { sampler.samples[(size_t) pad] = std::move (set); sampler.params[(size_t) pad].name = s.name; });
+    padFromCore[(size_t) pad] = false;
 }
 
 void PullupSelectaProcessor::setVintage (int pad, Vintage v)
@@ -651,6 +654,15 @@ void PullupSelectaProcessor::getStateInformation (juce::MemoryBlock& dest)
         root.appendChild (patternsToTree(), nullptr);
         root.appendChild (padsToTree(), nullptr);
     }
+    if (core)
+    {
+        // The analysis is stored so reopening the project doesn't rescan the recording.
+        auto c = core->toValueTree();
+        juce::String mask;
+        for (bool b : padFromCore) mask << (b ? "1" : "0");
+        c.setProperty ("padsFromCore", mask, nullptr);
+        root.appendChild (c, nullptr);
+    }
     juce::MemoryOutputStream out (dest, false);
     root.writeToStream (out);
 }
@@ -697,6 +709,19 @@ void PullupSelectaProcessor::setStateInformation (const void* data, int size)
         }
         patternsFromTree (pts);
         padsFromTree (pads);
+        core.reset();
+        padFromCore.fill (false);
+        if (auto c = root.getChildWithName ("ChopperSession"); c.isValid())
+        {
+            auto session = std::make_shared<chopper::ChopperSession>();
+            session->setRoleTemplate (corePadRoles());
+            if (session->fromValueTree (c))
+            {
+                core = session;
+                const auto mask = c["padsFromCore"].toString();
+                for (int i = 0; i < kPads && i < mask.length(); ++i) padFromCore[(size_t) i] = mask[i] == '1';
+            }
+        }
         refreshBaselines();
         sequencer.selectSlot ((int) root.getProperty ("slot", 0), true);
     }

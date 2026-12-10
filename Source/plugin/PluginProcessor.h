@@ -5,6 +5,8 @@
 #include "../engine/Sampler.h"
 #include "../engine/Sequencer.h"
 #include <juce_audio_formats/juce_audio_formats.h>
+#include "juce/ChopperSession.h"
+#include <thread>
 #include <optional>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -12,7 +14,7 @@ class PullupSelectaProcessor : public juce::AudioProcessor
 {
 public:
     PullupSelectaProcessor();
-    ~PullupSelectaProcessor() override = default;
+    ~PullupSelectaProcessor() override;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -95,6 +97,39 @@ public:
 
     juce::AudioFormatManager formats;
 
+    //==============================================================================
+    // Core recording: a long recording (up to 30+ minutes) analysed for every sound in it. Its sounds are
+    // sorted by type and fill the pads; each pad keeps ranked alternatives. Message thread only, except where noted.
+    std::shared_ptr<chopper::ChopperSession> core;         // the finished analysis, or null
+    std::array<bool, ps::kPads> padFromCore {};             // this pad's sound came from the core recording
+    float coreSensitivity = 0.5f, coreVariety = 0.6f;
+
+    /** What each pad asks the core recording for (Kick pad -> low hit, C.Hat -> high hit, and so on). */
+    static std::vector<chopper::SoundType> corePadRoles();
+    static juce::String padRoleName (int pad);
+
+    /** Starts analysing on a background thread; `done` is called on the message thread with an error or empty. */
+    void analyseCore (const juce::File& file, std::function<void (juce::String)> done);
+    void cancelCoreAnalysis();
+    bool isCoreAnalysing() const { return coreRunning.load(); }
+    std::atomic<float> coreProgress { 0.f };                // 0..1 while analysing (any thread)
+    juce::String coreStage() const;
+
+    /** Fills pads from the core recording: which = 0 all 16, 1 Bank A, 2 Bank B. Returns a summary. */
+    juce::String buildKitFromCore (int which);
+    /** Loads the pad's currently selected core sound onto it. */
+    juce::String applyCorePad (int pad);
+    /** Next/previous ranked alternative for a pad. */
+    juce::String stepCoreAlternative (int pad, int delta);
+    /** Re-picks a pad's candidates as a different type ("give me a texture here"). */
+    juce::String retakeAs (int pad, chopper::SoundType type);
+    /** Puts one specific sound from the recording onto a pad (drag from the event map). */
+    juce::String assignCoreSlice (int pad, int sliceIndex);
+    /** Plays one sound from the recording, without touching any pad. */
+    void auditionCoreSlice (int sliceIndex);
+    juce::String coreSliceLabel (int sliceIndex) const; // e.g. "Kick 03:12.4"
+    void clearCore();
+
     /** Notified (on the message thread) after state is restored, so the editor can refresh. */
     std::function<void()> onStateRestored;
     std::shared_ptr<int> lifetime = std::make_shared<int> (0);
@@ -102,6 +137,19 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void initPads();
+
+    // Background analysis
+    std::thread coreThread;
+    std::atomic<bool> coreRunning { false }, coreCancel { false };
+    juce::CriticalSection coreStageLock;
+    juce::String coreStageText;
+    void joinCoreThread();
+
+    // One-sound preview player for the event map (independent of the pads)
+    std::shared_ptr<const ps::SampleData> preview, previewKeep, previewKeep2, previewPlaying;
+    double previewPos = 0;
+    bool previewNew = false;
+    void renderPreview (float* L, float* R, int n);
 
     std::vector<ps::BlockEvent> blockEvents;
     std::vector<ps::TriggerEvent> pendingAuditions;

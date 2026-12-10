@@ -846,8 +846,9 @@ PullupSelectaEditor::Knob* PullupSelectaEditor::addKnob (std::vector<std::unique
 
 void PullupSelectaEditor::buildPanel()
 {
-    const char* names[] { "Pad", "Step", "Mix" };
-    for (int i = 0; i < 3; ++i)
+    const char* names[] { "Pad", "Step", "Mix", "Core" };
+    tabs[3].setTooltip ("Core recording: build a kit from a long recording (a walk, the kitchen, a bath...). Every sound in it is found and sorted by type.");
+    for (int i = 0; i < 4; ++i)
     {
         tabs[(size_t) i].setButtonText (names[i]);
         tabs[(size_t) i].onClick = [this, i] { setTab (i); };
@@ -1040,13 +1041,68 @@ void PullupSelectaEditor::buildPanel()
     familyBox.onChange = [this] { if (! refreshing) proc.edit ([&] { proc.sampler.params[(size_t) selPad].family = familyBox.getSelectedId() - 1; }); grid.repaint(); wave.repaint(); };
     grooveT.onClick = [this] { if (! refreshing) proc.edit ([&] { proc.sampler.params[(size_t) selPad].followGroove = grooveT.getToggleState(); }); };
 
+    // Core tab
+    addChildComponent (coreMap);
+    for (auto* l : { &coreInfo, &corePadInfo, &coreSensL, &coreVarL })
+    {
+        l->setColour (juce::Label::textColourId, Col::mute);
+        l->setFont (juce::FontOptions (13.f));
+        addChildComponent (*l);
+    }
+    corePadInfo.setColour (juce::Label::textColourId, Col::ink);
+    coreSensL.setText ("Sensitivity", juce::dontSendNotification);
+    coreVarL.setText ("Variety", juce::dontSendNotification);
+    for (auto* sl : { &coreSens, &coreVar })
+    {
+        sl->setSliderStyle (juce::Slider::LinearBar);
+        sl->setRange (0, 100, 1);
+        sl->setColour (juce::Slider::trackColourId, Col::gold.withAlpha (0.55f));
+        sl->textFromValueFunction = [] (double v) { return juce::String ((int) v) + "%"; };
+        addChildComponent (*sl);
+    }
+    coreSens.setValue (proc.coreSensitivity * 100, juce::dontSendNotification);
+    coreVar.setValue (proc.coreVariety * 100, juce::dontSendNotification);
+    coreSens.setTooltip ("Higher finds quieter and softer sounds. Applies when the recording is analysed (Analyse again).");
+    coreVar.setTooltip ("Higher keeps the pads from sounding alike. Applies the next time pads are filled.");
+    coreSens.onValueChange = [this] { proc.coreSensitivity = (float) coreSens.getValue() / 100.f; };
+    coreVar.onValueChange = [this] { proc.coreVariety = (float) coreVar.getValue() / 100.f; };
+    coreLoadB.setTooltip ("Choose a long recording (WAV, AIFF, FLAC, MP3, OGG; up to 30 minutes or more). You can also drop one onto the plugin.");
+    coreLoadB.onClick = [this] { if (proc.isCoreAnalysing()) proc.cancelCoreAnalysis(); else chooseCoreRecording(); };
+    coreReB.setTooltip ("Scan the recording again, using the current Sensitivity.");
+    coreReB.onClick = [this] { if (proc.core) startCoreAnalysis (proc.core->getSourceFile(), false); };
+    corePrevB.setTooltip ("Previous choice for this pad");
+    coreNextB.setTooltip ("Next choice for this pad: the next-best sound of its type in the recording");
+    auto stepAlt = [this] (int d)
+    {
+        // A pad that isn't from the recording yet gets its current best pick first.
+        const auto msg = proc.padFromCore[(size_t) selPad] ? proc.stepCoreAlternative (selPad, d) : proc.applyCorePad (selPad);
+        refreshAll();
+        showMessage (msg.isNotEmpty() ? msg : "Pad " + juce::String (selPad + 1) + ": " + proc.coreSliceLabel (proc.core->getResult().kit[(size_t) selPad].sliceIndex()) + ".");
+    };
+    corePrevB.onClick = [stepAlt] { stepAlt (-1); };
+    coreNextB.onClick = [stepAlt] { stepAlt (+1); };
+    coreRetakeB.setTooltip ("Pick this pad again from the recording as a different type, e.g. a texture instead of a shaker.");
+    coreRetakeB.onClick = [this] { showRetakeMenu(); };
+    auto fill = [this] (int which, const juce::String& what)
+    {
+        confirm ("Fill " + what + " from the recording?", "This replaces the sounds on " + what + ". Your patterns and pad settings stay as they are.", "Fill",
+                 [this, which] { showMessage (proc.buildKitFromCore (which)); if (which != 1) setBankBOpen (true); refreshAll(); });
+    };
+    coreFillAllB.onClick = [fill] { fill (0, "all 16 pads"); };
+    coreFillAB.onClick = [fill] { fill (1, "Bank A (pads 1-8)"); };
+    coreFillBB.onClick = [fill] { fill (2, "Bank B (pads 9-16)"); };
+    for (auto* b : { &coreLoadB, &coreReB, &corePrevB, &coreNextB, &coreRetakeB, &coreFillAllB, &coreFillAB, &coreFillBB }) addChildComponent (*b);
+
     setTab (0);
 }
 
 void PullupSelectaEditor::setTab (int t)
 {
     tab = t;
-    for (int i = 0; i < 3; ++i) tabs[(size_t) i].setToggleState (i == t, juce::dontSendNotification);
+    for (int i = 0; i < 4; ++i) tabs[(size_t) i].setToggleState (i == t, juce::dontSendNotification);
+    for (auto* c : std::initializer_list<juce::Component*> { &coreMap, &coreInfo, &corePadInfo, &coreSensL, &coreVarL, &coreSens, &coreVar, &coreLoadB, &coreReB,
+                                                            &corePrevB, &coreNextB, &coreRetakeB, &coreFillAllB, &coreFillAB, &coreFillBB })
+        c->setVisible (t == 3);
     for (auto& k : padKnobs) { k->s.setVisible (t == 0); k->l.setVisible (t == 0); }
     for (auto& k : stepKnobs) { k->s.setVisible (t == 1 && selStep >= 0); k->l.setVisible (t == 1 && selStep >= 0); }
     for (auto& k : mixKnobs) { k->s.setVisible (t == 2); k->l.setVisible (t == 2); }
@@ -1166,6 +1222,7 @@ void PullupSelectaEditor::refreshPanel()
     familyBox.setSelectedId (p.family + 1, juce::dontSendNotification);
     grooveT.setToggleState (p.followGroove, juce::dontSendNotification);
 
+    refreshCoreStrip();
     // Step controls only show when a step is selected
     for (auto& k : stepKnobs) { k->s.setVisible (tab == 1 && st); k->l.setVisible (tab == 1 && st); }
     for (auto* c : std::initializer_list<juce::Component*> { &condBox, &sliceSelBox, &accentT, &clearLocksB, &deleteB }) c->setVisible (tab == 1 && st);
@@ -1188,7 +1245,32 @@ void PullupSelectaEditor::filesDropped (const juce::StringArray& paths, int x, i
     // Drop on a row to start there. Several files dropped outside the rows fill the set from pad 1.
     const int r = grid.rowAt (y - grid.getY());
     const bool several = items.size() > 1 || items.getFirst().isDirectory();
-    loadFiles (r >= 0 ? r : (several ? 0 : selPad), items);
+    const int startPad = r >= 0 ? r : (several ? 0 : selPad);
+
+    // A single long recording can become the core recording instead of a one-pad sample.
+    if (! several)
+        if (std::unique_ptr<juce::AudioFormatReader> rd (proc.formats.createReaderFor (items.getFirst())); rd && rd->sampleRate > 0
+            && rd->lengthInSamples > (juce::int64) (rd->sampleRate * 30.0))
+        {
+            const auto f = items.getFirst();
+            const double mins = rd->lengthInSamples / rd->sampleRate / 60.0;
+            juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                              .withIconType (juce::MessageBoxIconType::QuestionIcon)
+                                              .withTitle ("Use " + f.getFileName() + " as a core recording?")
+                                              .withMessage ("It's " + juce::String (mins, 1) + " minutes long. Pullup Selecta can find every sound in it, "
+                                                            "sort them by type and fill all 16 pads. Or load just its first 30 seconds onto pad " + juce::String (startPad + 1) + ".")
+                                              .withButton ("Build a kit from it", 1)
+                                              .withButton ("First 30 s on one pad", 2)
+                                              .withButton ("Cancel", 0)
+                                              .withAssociatedComponent (this),
+                                          [this, f, startPad, items] (int result)
+                                          {
+                                              if (result == 1) startCoreAnalysis (f, true);
+                                              else if (result == 2) loadFiles (startPad, items);
+                                          });
+            return;
+        }
+    loadFiles (startPad, items);
 }
 
 void PullupSelectaEditor::loadFiles (int startPad, const juce::Array<juce::File>& items)
@@ -1209,6 +1291,11 @@ void PullupSelectaEditor::timerCallback()
     playB.setButtonText (proc.internalPlaying.load() ? "Stop" : "Play");
     hostL.setText (host ? "Synced to host" : (proc.internalPlaying.load() ? "Internal clock" : "Stopped"), juce::dontSendNotification);
 
+    if (proc.isCoreAnalysing())
+    {
+        coreInfo.setText (proc.coreStage() + dot1 + juce::String (juce::roundToInt (proc.coreProgress.load() * 100)) + "%", juce::dontSendNotification);
+        coreMap.repaint();
+    }
     const int cur = proc.sequencer.currentSlot(), q = proc.sequencer.queuedSlot();
     static int blink = 0;
     blink = (blink + 1) % 30;
@@ -1337,7 +1424,7 @@ void PullupSelectaEditor::resized()
 void PullupSelectaEditor::layoutPanel (juce::Rectangle<int> r)
 {
     auto top = r.removeFromTop (30).reduced (12, 0);
-    for (int i = 2; i >= 0; --i) tabs[(size_t) i].setBounds (top.removeFromRight (64)), top.removeFromRight (4);
+    for (int i = 3; i >= 0; --i) tabs[(size_t) i].setBounds (top.removeFromRight (64)), top.removeFromRight (4);
     panelTitle.setBounds (top.removeFromLeft (top.getWidth() / 2));
     message.setBounds (top);
     r = r.reduced (12, 6);
@@ -1389,6 +1476,27 @@ void PullupSelectaEditor::layoutPanel (juce::Rectangle<int> r)
         clearLocksB.setBounds (col2.removeFromTop (28)); col2.removeFromTop (4);
         deleteB.setBounds (col2.removeFromTop (28));
     }
+    else if (tab == 3)
+    {
+        auto row1 = r.removeFromTop (26);
+        coreLoadB.setBounds (row1.removeFromLeft (130)); row1.removeFromLeft (6);
+        coreReB.setBounds (row1.removeFromLeft (110)); row1.removeFromLeft (10);
+        coreVar.setBounds (row1.removeFromRight (120).reduced (0, 2)); coreVarL.setBounds (row1.removeFromRight (56));
+        row1.removeFromRight (10);
+        coreSens.setBounds (row1.removeFromRight (120).reduced (0, 2)); coreSensL.setBounds (row1.removeFromRight (74));
+        coreInfo.setBounds (row1);
+        r.removeFromTop (4);
+        auto row3 = r.removeFromBottom (26);
+        r.removeFromBottom (4);
+        coreMap.setBounds (r);
+        coreFillBB.setBounds (row3.removeFromRight (96)); row3.removeFromRight (4);
+        coreFillAB.setBounds (row3.removeFromRight (96)); row3.removeFromRight (4);
+        coreFillAllB.setBounds (row3.removeFromRight (90)); row3.removeFromRight (14);
+        corePrevB.setBounds (row3.removeFromLeft (30)); row3.removeFromLeft (4);
+        coreNextB.setBounds (row3.removeFromLeft (30)); row3.removeFromLeft (6);
+        coreRetakeB.setBounds (row3.removeFromLeft (104)); row3.removeFromLeft (10);
+        corePadInfo.setBounds (row3);
+    }
     else
     {
         auto rest = placeKnobs (mixKnobs, r);
@@ -1397,4 +1505,324 @@ void PullupSelectaEditor::layoutPanel (juce::Rectangle<int> r)
         familyBox.setBounds (col.removeFromTop (28)); col.removeFromTop (4);
         grooveT.setBounds (col.removeFromTop (28));
     }
+}
+
+//==============================================================================
+// Core recording: drop target on the grid, the event map, and the Core tab.
+bool GridView::isInterestedInDragSource (const SourceDetails& d) { return d.description.toString().startsWith ("core:"); }
+void GridView::itemDragMove (const SourceDetails& d) { const int r = rowAt (d.localPosition.y); if (r != dropRow) { dropRow = r; repaint(); } }
+void GridView::itemDragExit (const SourceDetails&) { dropRow = -1; repaint(); }
+void GridView::itemDropped (const SourceDetails& d)
+{
+    const int r = rowAt (d.localPosition.y);
+    dropRow = -1;
+    if (r < 0) { repaint(); return; }
+    const int idx = d.description.toString().fromFirstOccurrenceOf ("core:", false, false).getIntValue();
+    ed.showMessage (ed.proc.assignCoreSlice (r, idx));
+    ed.selPad = r;
+    ed.selStep = -1;
+    ed.refreshAll();
+}
+void GridView::paintOverChildren (juce::Graphics& g)
+{
+    if (dropRow < 0) return;
+    g.setColour (Col::gold2);
+    g.drawRoundedRectangle (1.f, (float) rowTop (dropRow) + 1, (float) getWidth() - 2, (float) rowH - 2, 5.f, 2.f);
+}
+
+double CoreMapView::xToFrac (float x) const
+{
+    const auto a = mapArea();
+    return viewStart + (x - a.getX()) / juce::jmax (1.f, a.getWidth()) * viewLen;
+}
+
+float CoreMapView::fracToX (double f) const
+{
+    const auto a = mapArea();
+    return a.getX() + (float) ((f - viewStart) / viewLen) * a.getWidth();
+}
+
+int CoreMapView::sliceAt (juce::Point<float> p) const
+{
+    if (! ed.proc.core || ! mapArea().contains (p)) return -1;
+    const auto& r = ed.proc.core->getResult();
+    const double total = (double) juce::jmax<int64_t> (1, r.totalSamples);
+    int best = -1;
+    float bestD = 1e9f;
+    for (int i = 0; i < (int) r.slices.size(); ++i)
+    {
+        const auto& sl = r.slices[(size_t) i];
+        if (filter >= 0 && (int) sl.type != filter) continue;
+        const float x0 = fracToX (sl.startSample / total), x1 = juce::jmax (x0 + 4.f, fracToX (sl.endSample / total));
+        if (p.x < x0 - 2 || p.x > x1 + 2) continue;
+        const float d = std::abs (p.x - x0); // prefer the sound that starts nearest the pointer
+        if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+}
+
+void CoreMapView::paint (juce::Graphics& g)
+{
+    auto b = getLocalBounds().toFloat();
+    auto a = mapArea();
+    g.setColour (juce::Colour (0xff141414));
+    g.fillRoundedRectangle (a, 6.f);
+    chipRects.clear();
+
+    auto& proc = ed.proc;
+    if (! proc.core)
+    {
+        g.setFont (juce::FontOptions (13.f));
+        if (proc.isCoreAnalysing())
+        {
+            auto bar = a.reduced (20, a.getHeight() / 2 - 6);
+            g.setColour (Col::off);
+            g.fillRoundedRectangle (bar, 4.f);
+            g.setColour (Col::gold);
+            g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * juce::jlimit (0.f, 1.f, proc.coreProgress.load())), 4.f);
+            g.setColour (Col::mute);
+            g.drawText ("Finding every sound in the recording...", a.withTrimmedBottom (a.getHeight() / 2 + 10), juce::Justification::centredBottom);
+        }
+        else
+        {
+            g.setColour (Col::mute);
+            g.drawFittedText ("Drop a long recording here or anywhere on the plugin (a walk in the woods, washing up, a bath...), or click Load recording. "
+                              "Every sound in it is found and sorted into Kick, Snare, Hat, Rim, Tom/Bell, Shaker, Tone and Texture, ready to fill the pads.",
+                              a.reduced (16, 8).toNearestInt(), juce::Justification::centred, 3);
+        }
+        return;
+    }
+
+    const auto& r = proc.core->getResult();
+    const double total = (double) juce::jmax<int64_t> (1, r.totalSamples);
+
+    // Type chips: count per type; click to show only that type
+    {
+        float x = b.getX();
+        g.setFont (juce::FontOptions (12.f));
+        for (int t = 0; t < chopper::numSoundTypes; ++t)
+        {
+            const auto label = juce::String (chopper::typeName ((chopper::SoundType) t)) + " " + juce::String (r.typeCounts[(size_t) t]);
+            const float w = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), label) + 24;
+            juce::Rectangle<float> chip (x, b.getY(), w, (float) chipH);
+            chipRects.push_back (chip);
+            const bool on = filter < 0 || filter == t;
+            g.setColour (filter == t ? Col::soundType (t).withAlpha (0.25f) : Col::panel);
+            g.fillRoundedRectangle (chip, 9.f);
+            g.setColour (Col::soundType (t).withAlpha (on ? 1.f : 0.35f));
+            g.fillEllipse (chip.getX() + 7, chip.getCentreY() - 4, 8, 8);
+            g.setColour (on ? Col::ink : Col::mute);
+            g.drawText (label, chip.withTrimmedLeft (19), juce::Justification::centredLeft);
+            x += w + 4;
+        }
+    }
+
+    // Waveform overview of the visible part
+    {
+        const auto& mn = r.overviewMin; const auto& mx = r.overviewMax;
+        const size_t n = mn.size();
+        g.setColour (juce::Colour (0xff3a3a3a));
+        if (n > 0)
+            for (int px = 0; px < (int) a.getWidth(); ++px)
+            {
+                const double f0 = xToFrac (a.getX() + px), f1 = xToFrac (a.getX() + px + 1);
+                size_t i0 = (size_t) juce::jlimit<double> (0, (double) n - 1, f0 * n), i1 = (size_t) juce::jlimit<double> (0, (double) n, f1 * n);
+                if (i1 <= i0) i1 = i0 + 1;
+                float lo = 0, hi = 0;
+                for (size_t i = i0; i < i1 && i < n; ++i) { lo = juce::jmin (lo, mn[i]); hi = juce::jmax (hi, mx[i]); }
+                const float cy = a.getCentreY(), hh = a.getHeight() * 0.46f;
+                g.fillRect (a.getX() + px, cy - hi * hh, 1.f, juce::jmax (1.f, (hi - lo) * hh));
+            }
+    }
+
+    // Every sound, in its type's colour
+    g.saveState();
+    g.reduceClipRegion (a.toNearestInt());
+    for (int i = 0; i < (int) r.slices.size(); ++i)
+    {
+        const auto& sl = r.slices[(size_t) i];
+        if (filter >= 0 && (int) sl.type != filter) continue;
+        const float x0 = fracToX (sl.startSample / total), x1 = juce::jmax (x0 + 2.f, fracToX (sl.endSample / total));
+        if (x1 < a.getX() || x0 > a.getRight()) continue;
+        const auto c = Col::soundType ((int) sl.type);
+        g.setColour (c.withAlpha (i == hovered || i == selected ? 0.35f : 0.16f));
+        g.fillRect (juce::Rectangle<float> (x0, a.getY() + 2, x1 - x0, a.getHeight() - 4));
+        g.setColour (c);
+        g.fillRect (x0, a.getY() + 2, 2.f, a.getHeight() - 4);
+        if (i == selected) { g.setColour (Col::ink); g.drawRect (juce::Rectangle<float> (x0, a.getY() + 1, x1 - x0, a.getHeight() - 2), 1.5f); }
+    }
+    // Which pads use which sounds
+    g.setFont (juce::FontOptions (10.f, juce::Font::bold));
+    for (int p = 0; p < kPads; ++p)
+    {
+        if (! proc.padFromCore[(size_t) p] || (size_t) p >= r.kit.size()) continue;
+        const int idx = r.kit[(size_t) p].sliceIndex();
+        if (idx < 0) continue;
+        const float x0 = fracToX (r.slices[(size_t) idx].startSample / total);
+        if (x0 < a.getX() - 20 || x0 > a.getRight()) continue;
+        juce::Rectangle<float> tag (x0 - 1, a.getY() + 3 + (p % 3) * 15.f, 18, 13);
+        g.setColour (p == ed.selPad ? Col::gold2 : Col::ink.withAlpha (0.85f));
+        g.fillRoundedRectangle (tag, 3.f);
+        g.setColour (Col::bg);
+        g.drawText (juce::String (p + 1), tag, juce::Justification::centred);
+    }
+    g.restoreState();
+
+    // Zoom readout
+    if (viewLen < 0.999)
+    {
+        g.setColour (Col::mute);
+        g.setFont (juce::FontOptions (11.f));
+        const double secs = total / r.sampleRate;
+        auto mmss = [] (double t) { const int m = (int) (t / 60); return juce::String (m) + ":" + juce::String ((int) (t - m * 60)).paddedLeft ('0', 2); };
+        g.drawText (mmss (viewStart * secs) + " - " + mmss ((viewStart + viewLen) * secs), a.reduced (6, 2), juce::Justification::bottomRight);
+    }
+}
+
+void CoreMapView::mouseMove (const juce::MouseEvent& e)
+{
+    const int h = sliceAt (e.position);
+    if (h != hovered) { hovered = h; repaint(); }
+}
+
+void CoreMapView::mouseDown (const juce::MouseEvent& e)
+{
+    pressed = -1; scrolling = dragging = false;
+    for (int t = 0; t < (int) chipRects.size(); ++t)
+        if (chipRects[(size_t) t].contains (e.position)) { filter = filter == t ? -1 : t; repaint(); return; }
+    pressed = sliceAt (e.position);
+    if (pressed >= 0)
+    {
+        selected = pressed;
+        ed.proc.auditionCoreSlice (pressed);
+        repaint();
+    }
+    else { scrolling = true; dragStartView = viewStart; }
+}
+
+void CoreMapView::mouseDrag (const juce::MouseEvent& e)
+{
+    if (pressed >= 0 && ! dragging && e.getDistanceFromDragStart() > 6)
+    {
+        dragging = true;
+        if (auto* c = juce::DragAndDropContainer::findParentDragContainerFor (this))
+            c->startDragging ("core:" + juce::String (pressed), this);
+    }
+    else if (scrolling)
+    {
+        viewStart = juce::jlimit (0.0, 1.0 - viewLen, dragStartView - e.getDistanceFromDragStartX() / (double) juce::jmax (1.f, mapArea().getWidth()) * viewLen);
+        repaint();
+    }
+}
+
+void CoreMapView::mouseUp (const juce::MouseEvent&) { pressed = -1; scrolling = dragging = false; }
+
+void CoreMapView::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    const int i = sliceAt (e.position);
+    if (i < 0) return;
+    ed.showMessage (ed.proc.assignCoreSlice (ed.selPad, i));
+    ed.refreshAll();
+}
+
+void CoreMapView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    if (! ed.proc.core) return;
+    const auto& r = ed.proc.core->getResult();
+    const double minLen = juce::jmin (1.0, 2.0 * r.sampleRate / (double) juce::jmax<int64_t> (1, r.totalSamples)); // about 2 seconds
+    if (std::abs (w.deltaX) > std::abs (w.deltaY))
+        viewStart = juce::jlimit (0.0, 1.0 - viewLen, viewStart - w.deltaX * viewLen * 0.5);
+    else
+    {
+        const double f = xToFrac (e.position.x);
+        const double len = juce::jlimit (minLen, 1.0, viewLen * (w.deltaY > 0 ? 0.8 : 1.25));
+        viewStart = juce::jlimit (0.0, 1.0 - len, f - (f - viewStart) * len / viewLen);
+        viewLen = len;
+    }
+    repaint();
+}
+
+juce::String CoreMapView::getTooltip()
+{
+    if (hovered < 0 || ! ed.proc.core) return {};
+    return ed.proc.coreSliceLabel (hovered) + ": " + ed.proc.core->describeSlice (hovered)
+         + "\nClick to hear it, drag it onto a pad row, or double-click to put it on pad " + juce::String (ed.selPad + 1) + ".";
+}
+
+void PullupSelectaEditor::chooseCoreRecording()
+{
+    chooser = std::make_unique<juce::FileChooser> ("Choose a long recording", juce::File(), proc.formats.getWildcardForAllFormats());
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this] (const juce::FileChooser& fc)
+    {
+        const auto f = fc.getResult();
+        if (f.existsAsFile()) startCoreAnalysis (f, false);
+    });
+}
+
+void PullupSelectaEditor::startCoreAnalysis (const juce::File& f, bool fillAfter)
+{
+    setTab (3);
+    coreMap.resetView();
+    coreLoadB.setButtonText ("Cancel");
+    coreMap.repaint();
+    proc.analyseCore (f, [this, safe = juce::Component::SafePointer<PullupSelectaEditor> (this), fillAfter, name = f.getFileName()] (juce::String err)
+    {
+        if (safe == nullptr) return;
+        coreLoadB.setButtonText ("Load recording...");
+        if (err.isNotEmpty()) { showMessage (err == "Cancelled" ? "Stopped analysing." : err); refreshAll(); return; }
+        const auto& r = proc.core->getResult();
+        juce::String msg;
+        msg << "Found " << (int) r.slices.size() << " sounds in " << name << ".";
+        if (fillAfter) { msg << " " << proc.buildKitFromCore (0); setBankBOpen (true); }
+        else msg << " Use Fill to put them on the pads, or drag any sound onto a pad.";
+        refreshAll();
+        showMessage (msg);
+        messageTicks = 30 * 10;
+    });
+}
+
+void PullupSelectaEditor::refreshCoreStrip()
+{
+    const bool has = proc.core != nullptr, busy = proc.isCoreAnalysing();
+    for (auto* b : { &coreReB, &corePrevB, &coreNextB, &coreRetakeB, &coreFillAllB, &coreFillAB, &coreFillBB }) b->setEnabled (has && ! busy);
+    const auto padName = "Pad " + juce::String (selPad + 1) + " (" + juce::String (proc.sampler.params[(size_t) selPad].name) + ")";
+    if (! has)
+    {
+        if (! busy) coreInfo.setText ("No core recording yet.", juce::dontSendNotification);
+        corePadInfo.setText (padName + ": load a long recording to fill pads from it.", juce::dontSendNotification);
+    }
+    else
+    {
+        const auto& r = proc.core->getResult();
+        const double secs = r.totalSamples / r.sampleRate;
+        const int m = (int) (secs / 60);
+        if (! busy)
+            coreInfo.setText (proc.core->getSourceFile().getFileName() + dot1 + juce::String (m) + ":" + juce::String ((int) (secs - m * 60)).paddedLeft ('0', 2)
+                                  + dot1 + juce::String ((int) r.slices.size()) + " sounds" + (proc.core->getSourceFile().existsAsFile() ? juce::String() : dot1 + "file missing"),
+                              juce::dontSendNotification);
+        const auto& k = r.kit[(size_t) selPad];
+        const auto role = juce::String (chopper::typeName (k.role));
+        if (proc.padFromCore[(size_t) selPad])
+            corePadInfo.setText ("Pad " + juce::String (selPad + 1) + ": " + proc.coreSliceLabel (k.sliceIndex()) + dot1 + "choice " + juce::String (k.selected + 1) + " of "
+                                     + juce::String ((int) k.candidates.size()) + dot1 + "picked as " + role, juce::dontSendNotification);
+        else
+            corePadInfo.setText (padName + " isn't from the recording. " + juce::String::fromUTF8 ("\xe2\x96\xb6") + " loads its best " + role + ".", juce::dontSendNotification);
+    }
+    coreMap.repaint();
+}
+
+void PullupSelectaEditor::showRetakeMenu()
+{
+    if (! proc.core) return;
+    juce::PopupMenu m;
+    m.addSectionHeader ("Retake pad " + juce::String (selPad + 1) + " as");
+    const int cur = (int) proc.core->getResult().kit[(size_t) selPad].role;
+    for (int t = 0; t < chopper::numSoundTypes; ++t)
+        m.addItem (t + 1, juce::String (chopper::typeName ((chopper::SoundType) t)) + dot1 + chopper::typeDescription ((chopper::SoundType) t), true, t == cur);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (coreRetakeB), [this] (int id)
+    {
+        if (id <= 0) return;
+        showMessage (proc.retakeAs (selPad, (chopper::SoundType) (id - 1)));
+        refreshAll();
+    });
 }

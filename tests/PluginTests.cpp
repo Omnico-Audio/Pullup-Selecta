@@ -1,6 +1,7 @@
 // Processor-level tests: render audio, load a sample file, and round-trip the saved state.
 #include "../Source/plugin/PluginProcessor.h"
 #include "../Source/engine/PatternTools.h"
+#include "chopper/SyntheticScene.h"
 #include <cstdio>
 
 static int failures = 0, checks = 0;
@@ -217,6 +218,86 @@ int main()
             if (i < n0) CHECK (u.patterns[0].rows[0].steps.count (i + n0));
         CHECK (u.isModified (0));
         dir.deleteRecursively();
+    }
+
+    // Core recording: analyse a 2-minute synthetic field recording, fill the pads, alternatives, retake, assign, preview, state
+    {
+        test::SceneBuilder sb (48000.0, 120.0, 77);
+        sb.addAmbience (-52.f);
+        sb.scatterEvents (0.15, 1.2);
+        auto wav = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ps_core_test.wav");
+        wav.deleteFile();
+        {
+            juce::WavAudioFormat fmt;
+            auto os = wav.createOutputStream();
+            std::unique_ptr<juce::AudioFormatWriter> w (fmt.createWriterFor (os.release(), 48000, 1, 24, {}, 0));
+            juce::AudioBuffer<float> b (1, (int) sb.src.data.size());
+            b.copyFrom (0, 0, sb.src.data.data(), b.getNumSamples());
+            w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+        }
+        PullupSelectaProcessor c;
+        c.prepareToPlay (48000, 512);
+        bool finished = false;
+        juce::String err = "not run";
+        c.analyseCore (wav, [&] (juce::String e) { err = e; finished = true; });
+        CHECK (c.isCoreAnalysing());
+        for (int i = 0; i < 1200 && ! finished; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+        CHECK (finished && err.isEmpty());
+        CHECK (c.core != nullptr && c.core->getResult().kit.size() == 16);
+        CHECK (c.core && c.core->getResult().slices.size() > 50);
+        if (c.core && c.core->getResult().kit.size() == 16)
+        {
+            const auto& r = c.core->getResult();
+            auto f = [&] (int pad) { return r.slices[(size_t) r.kit[(size_t) pad].sliceIndex()].features; };
+            if (f (10).pitchHz > 0 && f (11).pitchHz > 0) CHECK (f (10).pitchHz >= f (11).pitchHz); // Tom Hi is the higher tom
+            CHECK (f (4).durationSec <= f (5).durationSec);                                        // closed hat is the shorter hat
+
+            const auto msg = c.buildKitFromCore (0);
+            CHECK (msg.startsWith ("Filled pads 1-16"));
+            CHECK (c.padFromCore[0] && c.padFromCore[15]);
+            CHECK (c.sampler.samples[0] && c.sampler.samples[0]->placeholderKey.empty());
+            CHECK (juce::String (c.sampler.params[0].name).startsWith ("Kick"));
+
+            const auto before = c.sampler.samples[0];
+            CHECK (c.stepCoreAlternative (0, 1).contains ("choice 2 of"));
+            CHECK (c.sampler.samples[0] != before);
+
+            CHECK (c.retakeAs (15, chopper::SoundType::Click).contains ("retaken as Rim"));
+            CHECK (c.core->getResult().kit[15].role == chopper::SoundType::Click);
+
+            int anyTexture = -1;
+            for (int i = 0; i < (int) r.slices.size(); ++i) if (r.slices[(size_t) i].type == chopper::SoundType::Texture) { anyTexture = i; break; }
+            if (anyTexture >= 0)
+            {
+                CHECK (c.assignCoreSlice (3, anyTexture).startsWith ("Pad 4"));
+                CHECK (c.core->getResult().kit[3].sliceIndex() == anyTexture);
+            }
+
+            // Preview plays with the sequencer stopped
+            c.internalPlaying = false;
+            bool fin = true;
+            renderSeconds (c, 0.3, fin);
+            c.auditionCoreSlice (r.kit[0].sliceIndex());
+            CHECK (renderSeconds (c, 0.3, fin) > 0.01 && fin);
+
+            c.internalPlaying = true;
+            CHECK (renderSeconds (c, 2.0, fin) > 0.01 && fin);
+            c.internalPlaying = false;
+
+            // Saved with the project: the analysis comes back without rescanning
+            juce::MemoryBlock st;
+            c.getStateInformation (st);
+            PullupSelectaProcessor d;
+            d.setStateInformation (st.getData(), (int) st.getSize());
+            CHECK (d.core != nullptr && d.core->getResult().slices.size() == r.slices.size());
+            CHECK (d.padFromCore[0] && d.core && d.core->getResult().kit[15].role == chopper::SoundType::Click);
+            CHECK (d.core && d.stepCoreAlternative (0, 1).startsWith ("Pad 1"));
+
+            // A normal sample on a pad is no longer a core pad
+            c.restorePlaceholder (2);
+            CHECK (! c.padFromCore[2]);
+        }
+        wav.deleteFile();
     }
 
     tmp.deleteFile();

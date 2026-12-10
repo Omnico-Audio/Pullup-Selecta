@@ -1,16 +1,41 @@
-// Renders the editor to a PNG without opening a window: EditorSnapshot out.png [select-step]
+// Renders the editor to a PNG without opening a window:
+//   EditorSnapshot out.png            default view
+//   EditorSnapshot out.png step       a step selected (Step tab)
+//   EditorSnapshot out.png core       a synthetic 3-minute core recording analysed, pads filled, Core tab open
 #include "../Source/plugin/PluginEditor.h"
+#include "../tests/chopper/SyntheticScene.h"
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
     PullupSelectaProcessor p;
     p.prepareToPlay (48000, 512);
+    const juce::String mode = argc > 2 ? argv[2] : "";
+    if (mode == "core")
+    {
+        test::SceneBuilder sb (48000.0, 180.0, 5);
+        sb.addAmbience (-52.f);
+        sb.scatterEvents (0.15, 1.2);
+        auto wav = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Kitchen walk.wav");
+        wav.deleteFile();
+        {
+            juce::WavAudioFormat fmt;
+            std::unique_ptr<juce::AudioFormatWriter> w (fmt.createWriterFor (wav.createOutputStream().release(), 48000, 1, 24, {}, 0));
+            juce::AudioBuffer<float> b (1, (int) sb.src.data.size());
+            b.copyFrom (0, 0, sb.src.data.data(), b.getNumSamples());
+            w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+        }
+        bool done = false;
+        p.analyseCore (wav, [&] (juce::String) { done = true; });
+        for (int i = 0; i < 1200 && ! done; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+        p.buildKitFromCore (0);
+    }
     p.internalPlaying = true;
     juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi;
     for (int i = 0; i < 150; ++i) p.processBlock (buf, midi); // ~1.6 s in, playhead mid-bar
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
     auto* e = dynamic_cast<PullupSelectaEditor*> (ed.get());
-    if (argc > 2) e->selectStep (4, 6);
+    if (mode == "step") e->selectStep (4, 6);
+    if (mode == "core") { e->selectPad (2, false); e->showTab (3); }
     auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
     juce::File out (argv[1]); out.deleteFile();
     juce::FileOutputStream os (out); juce::PNGImageFormat png; png.writeImageToStream (img, os);

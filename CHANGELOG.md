@@ -4,6 +4,18 @@ Each version installs as its own plugin, named with its version (for example **P
 
 Downloads: the repo's **Releases** page has a zip for each version, containing the VST3 and the standalone app.
 
+## 1.5 — build a kit from a long recording
+
+Plugin name `Pullup Selecta 1.5` · plugin code `Ps15` · bundle ID `com.omnicoaudio.pullupselecta.v1-5`
+
+- **Core recording (new Core tab).** Load or drop a long recording (a walk in the woods, washing up, a bath; 30 minutes or more is fine). Pullup Selecta finds every sound in it and sorts each one by length, loudness and frequency into Kick, Snare, Hat, Rim, Tom/Bell, Shaker, Tone or Texture. The analysis engine comes from Sample Chopper and runs at roughly 275× real time, reading the file in chunks.
+- **Fill the pads from it.** **Fill all 16**, **Fill Bank A** or **Fill Bank B** puts the best match for each pad's role on it: Kick and Kick 2 get low hits; Snare, Clap and Snare 2 get mid hits; Rim gets a click; the hats get high hits (the shorter one on the closed hat); Block, the toms and Conga get pitched hits (the higher tom on Tom Hi); Cowbell gets a tone; Shaker and Ride get shakers; Crash gets a texture. A variety setting keeps pads from sounding alike. Each sound is levelled by where its energy sits in the spectrum, so low sounds sit louder than bright ones.
+- **Alternatives and Retake.** Each pad keeps up to 8 ranked choices from the recording: step through them with ◀ ▶. **Retake as…** picks the pad again as a different type, for example a texture instead of a shaker.
+- **Event map.** The whole recording is drawn with every sound marked in its type's colour, and numbered tags show which pad uses which sound. Click a sound to hear it, drag it onto any pad row, or double-click it to put it on the selected pad. The mouse wheel zooms, dragging empty space scrolls, and the type chips (with counts) show one type at a time. Hover a sound to see why it got its type.
+- **Long files dropped on the plugin** now ask whether to build a kit from the recording or load its first 30 seconds onto one pad.
+- **Saved with your project.** The analysis is stored, so reopening a project doesn't rescan the recording. The recording itself has to stay where it was to load new sounds from it; the sounds already on pads are saved in the project either way.
+- **Tooltips now show.** Hovering over a control shows its explanation, as intended since 1.0.
+
 ## 1.4 — user presets, Mutate, cleaner slices
 
 Plugin name `Pullup Selecta 1.4` · plugin code `Ps14` · bundle ID `com.omnicoaudio.pullupselecta.v1-4`

@@ -32,6 +32,7 @@ Pushing a `vx.y.0` tag from your own machine works too: CI then creates the rele
 - **Bus compressor** and master level.
 - **83 pattern presets** in 10 families (UK garage, minimal garage, house, minimal and micro, breaks, bass music, jungle, drum and bass, global roots, experimental), each with its origin, who popularised it and a key record. The preset menu has a submenu per family. Loading a preset can set the tempo and swing as well. The research behind every style, with sources and confidence ratings, is in [docs/PRESETS.md](docs/PRESETS.md).
 - **Step brightness follows velocity**, so ghost notes read faint. The waveform is coloured by loudness, from deep sage for quiet parts through gold to coral for the peaks. Every hit fades out (8 ms by default) wherever it's cut short, and slices fade in too, so nothing clicks.
+- **Core recording** (Core tab): drop a long recording and Pullup Selecta finds every sound in it, sorts them by type and fills the pads. Each pad keeps ranked alternatives (◀ ▶), **Retake as…** re-picks a pad as another type, and the event map lets you click any sound to hear it or drag it onto a pad.
 - **User presets**: a User submenu with Init, your own presets, Write, Duplicate, Rename and Delete. Edited patterns show an asterisk. Factory presets can't be overwritten.
 - **Mutate** makes a few small, genre-safe changes to the pattern without moving its anchors (kicks on the beat, the backbeat, accents).
 - **Bank B folds away** when a pattern doesn't use it; click its header to show it.
