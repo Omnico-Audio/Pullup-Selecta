@@ -654,6 +654,7 @@ PullupSelectaEditor::PullupSelectaEditor (PullupSelectaProcessor& p) : AudioProc
     proc.onStateRestored = [this] { rebuildPresetMenu(); autoBankB(); refreshAll(); };
 
     setResizable (true, true);
+    setWantsKeyboardFocus (true);
     setResizeLimits (1180, 600, 2000, 1400);
     setSize (1240, desiredHeight());
     autoBankB();
@@ -855,6 +856,7 @@ void PullupSelectaEditor::buildTopBar()
         rebuildPresetMenu();
         presetBox.setTextWhenNothingSelected ("Preset: none");
         presetBox.onChange = [this] { loadPresetFromCombo(); };
+        presetBox.setWantsKeyboardFocus (false); // the up and down keys change presets from anywhere in the window (see keyPressed)
         addAndMakeVisible (presetBox);
         prevPreset.onClick = [this] { stepPreset (-1); };
         nextPreset.onClick = [this] { stepPreset (1); };
@@ -1119,8 +1121,17 @@ void PullupSelectaEditor::showPresetContextMenu()
     });
 }
 
+bool PullupSelectaEditor::keyPressed (const juce::KeyPress& k)
+{
+    // Up and down step through the factory presets, wherever you last clicked in the window.
+    if (k == juce::KeyPress::upKey)   { stepPreset (-1); return true; }
+    if (k == juce::KeyPress::downKey) { stepPreset (+1); return true; }
+    return false;
+}
+
 void PullupSelectaEditor::mouseDown (const juce::MouseEvent& e)
 {
+    grabKeyboardFocus();
     if (e.mods.isPopupMenu() && (e.eventComponent == &presetBox || presetBox.isParentOf (e.eventComponent)))
         showPresetContextMenu();
 }
@@ -1638,6 +1649,7 @@ void PullupSelectaEditor::timerCallback()
     playB.setButtonText (proc.internalPlaying.load() ? "Stop" : "Play");
     hostL.setText (host ? "Synced to host" : (proc.internalPlaying.load() ? "Internal clock" : "Stopped"), juce::dontSendNotification);
 
+    if (! focusGrabbed && isShowing()) { focusGrabbed = true; grabKeyboardFocus(); } // so the arrow keys work straight away
     if (proc.isCoreAnalysing())
     {
         coreInfo.setText (proc.coreStage() + dot1 + juce::String (juce::roundToInt (proc.coreProgress.load() * 100)) + "%", juce::dontSendNotification);

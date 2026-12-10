@@ -152,6 +152,7 @@ public:
     friend class CoreMapView;
     PullupSelectaProcessor& proc;
     int selPad = 0, selStep = -1, page = 0, nameCheck = 0;
+    bool focusGrabbed = false;
     bool bankBOpen = true;
 
     ps::Pattern& pattern() { return proc.patterns[(size_t) proc.sequencer.currentSlot()]; }
@@ -163,6 +164,8 @@ public:
     void showMessage (const juce::String&);
     void loadFiles (int startPad, const juce::Array<juce::File>& items);
     void showTab (int t) { setTab (t); }
+    bool keyPressed (const juce::KeyPress&) override;
+    juce::String currentPresetName() const { return presetBox.getText(); }
     bool soundOpen = false;
     void setSoundOpen (bool open);
     int desiredHeight() const;

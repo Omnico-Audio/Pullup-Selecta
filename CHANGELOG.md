@@ -4,6 +4,12 @@ Each version installs as its own plugin, named with its version (for example **P
 
 Downloads: the repo's **Releases** page has a zip for each version, containing the VST3 and the standalone app.
 
+## 1.6 — arrow keys change presets again
+
+Plugin name `Pullup Selecta 1.6` · plugin code `Ps16` · bundle ID `com.omnicoaudio.pullupselecta.v1-6`
+
+- **Up and down arrow keys step through the presets** from anywhere in the plugin window: up goes to the previous preset, down to the next. Since presets moved into submenus in 1.4, the keys only did anything while the preset menu itself had focus, and then they stepped through its menu items instead. The plugin now handles them itself and takes keyboard focus when it opens or when you click in it.
+
 ## 1.5 — new look, and build a kit from a long recording
 
 Plugin name `Pullup Selecta 1.5` · plugin code `Ps15` · bundle ID `com.omnicoaudio.pullupselecta.v1-5`

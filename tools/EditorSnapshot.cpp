@@ -36,6 +36,16 @@ int main (int argc, char** argv)
     auto* e = dynamic_cast<PullupSelectaEditor*> (ed.get());
     if (mode == "step") e->selectStep (4, 6);
     if (mode == "core") { e->selectPad (2, false); e->setSoundOpen (true); e->showTab (3); }
+    if (mode == "keys")
+    {
+        // Prints the preset name after each arrow press, and after the on-screen buttons.
+        auto show = [&] (const char* what) { std::printf ("%-6s %s | preset %d\n", what, e->currentPresetName().toRawUTF8(), p.patterns[(size_t) p.sequencer.currentSlot()].preset); };
+        show ("start");
+        e->keyPressed (juce::KeyPress (juce::KeyPress::downKey)); show ("down");
+        e->keyPressed (juce::KeyPress (juce::KeyPress::downKey)); show ("down");
+        e->keyPressed (juce::KeyPress (juce::KeyPress::upKey)); show ("up");
+        return 0;
+    }
     auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
     juce::File out (argv[1]); out.deleteFile();
     juce::FileOutputStream os (out); juce::PNGImageFormat png; png.writeImageToStream (img, os);
