@@ -49,6 +49,22 @@ jobs:
             gh release create "$GITHUB_REF_NAME" "$zip" --title "Pullup Selecta $PS_VERSION" --notes "$notes"
           fi
 
+      - name: Release a new version automatically
+        # On phase-1-core, a version that has no release yet is released as soon as it builds and passes its tests.
+        if: github.event_name == 'push' && github.ref == 'refs/heads/phase-1-core'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          full=$(sed -n 's/^project(PullupSelecta VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          tag="v$full"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag is already released; nothing to do."
+          else
+            zip="dist/PullupSelecta-$PS_VERSION-macOS-arm64.zip"
+            notes=$(awk -v v="## $PS_VERSION" '$0 ~ "^## " { p = index($0, v) == 1 } p' CHANGELOG.md)
+            gh release create "$tag" "$zip" --target "$GITHUB_SHA" --title "Pullup Selecta $PS_VERSION" --notes "$notes"
+          fi
+
   engine:
     name: Engine tests (Linux)
     runs-on: ubuntu-latest
