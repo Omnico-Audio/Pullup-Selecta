@@ -4,12 +4,23 @@
 
 namespace Col
 {
-const juce::Colour bg { 0xff121212 }, panel { 0xff1b1b1b }, off { 0xff272727 }, edge { 0xff2f2f2f },
-                   gold { 0xffd9a441 }, gold2 { 0xfff3c969 }, ink { 0xffececec }, mute { 0xff8a8a8a };
+// Dark neon look: near-black panels, one bright colour per drum row, cyan for the main accent.
+const juce::Colour bg { 0xff0a0c0f }, panel { 0xff111419 }, off { 0xff181c22 }, edge { 0xff262b33 },
+                   gold { 0xff5fe3ea }, gold2 { 0xff9ff3f6 }, ink { 0xffe8ecf2 }, mute { 0xff7d8693 },
+                   yellow { 0xffffd21f }, red { 0xffff3b4f };
+inline juce::Colour row (int pad)
+{
+    static const juce::Colour c[] {
+        juce::Colour (0xffff3b4f), juce::Colour (0xffff8a1f), juce::Colour (0xffffd21f), juce::Colour (0xffa8f03a),
+        juce::Colour (0xff3fd8ef), juce::Colour (0xff4a6cff), juce::Colour (0xff9b5cff), juce::Colour (0xffff4fb3),
+        juce::Colour (0xffff6b5f), juce::Colour (0xffffb347), juce::Colour (0xfff5e663), juce::Colour (0xff5cf0a0),
+        juce::Colour (0xff5fc8ff), juce::Colour (0xff7f8cff), juce::Colour (0xffc77dff), juce::Colour (0xffff7fd0) };
+    return c[juce::jlimit (0, 15, pad)];
+}
 inline juce::Colour soundType (int t) // core recording: Kick, Snare, Hat, Rim, Tom/Bell, Shaker, Tone, Texture
 {
-    static const juce::Colour c[] { juce::Colour (0xffe0795a), juce::Colour (0xfff3c969), juce::Colour (0xff6fc3d6), juce::Colour (0xffc9c2b4),
-                                    juce::Colour (0xffb08ae0), juce::Colour (0xff8fb07a), juce::Colour (0xffe58fb0), juce::Colour (0xff6f8fe0) };
+    static const juce::Colour c[] { juce::Colour (0xffff3b4f), juce::Colour (0xffff8a1f), juce::Colour (0xff3fd8ef), juce::Colour (0xffffd21f),
+                                    juce::Colour (0xff9b5cff), juce::Colour (0xffa8f03a), juce::Colour (0xffff4fb3), juce::Colour (0xff4a6cff) };
     return c[juce::jlimit (0, 7, t)];
 }
 inline juce::Colour family (int f)
@@ -19,13 +30,23 @@ inline juce::Colour family (int f)
 }
 }
 
+/** A pointy-topped hexagon, the shape used for hits, nodes and pattern buttons. */
+juce::Path hexPath (float cx, float cy, float r);
+
 class SelectaLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
     SelectaLookAndFeel();
     void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos, float start, float end, juce::Slider&) override;
     void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool over, bool down) override;
+    void drawButtonText (juce::Graphics&, juce::TextButton&, bool over, bool down) override;
     juce::Font getTextButtonFont (juce::TextButton&, int h) override;
+    void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool over, bool down) override;
+    void drawComboBox (juce::Graphics&, int w, int h, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
+    juce::Font getComboBoxFont (juce::ComboBox&) override;
+    void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
+    void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float pos, float minPos, float maxPos, juce::Slider::SliderStyle, juce::Slider&) override;
+    juce::Label* createSliderTextBox (juce::Slider&) override;
 };
 
 class PullupSelectaEditor;
@@ -49,11 +70,19 @@ public:
     void refreshControls();
     int rowAt (int y) const;
 
-    static constexpr int nameW = 118, resW = 112, msW = 60, rowH = 28, headH = 22;
+    static constexpr int nameW = 132, resW = 70, msW = 58, rowH = 44, headH = 26;
+    int heightFor (bool bankB) const { return headH * (bankB ? 2 : 1) + rowH * (bankB ? 16 : 8) + 6; }
 
 private:
     int rowTop (int r) const { return headH * (r / 8 + 1) + rowH * r; }
     juce::Rectangle<int> stepsArea (int r) const;
+    float stepX (int r, int k, int per) const;
+    float tickX (int r, double tickInPage) const;
+    double ringTicks (int r, const ps::Step&) const;
+    void paintStatic (juce::Graphics&);
+    juce::int64 signature() const;
+    juce::Image cache;
+    juce::int64 cacheSig = 0;
     PullupSelectaEditor& ed;
     // Click-and-drag on a hit: up raises its velocity, down lowers it. A click without a drag toggles.
     int dragRow = -1, dragIdx = -1, dragStartVel = 100;
@@ -134,6 +163,10 @@ public:
     void showMessage (const juce::String&);
     void loadFiles (int startPad, const juce::Array<juce::File>& items);
     void showTab (int t) { setTab (t); }
+    bool soundOpen = false;
+    void setSoundOpen (bool open);
+    int desiredHeight() const;
+    static constexpr int drawerH = 250;
     // Core recording
     void chooseCoreRecording();
     void startCoreAnalysis (const juce::File& f, bool fillAfter);
@@ -179,7 +212,7 @@ private:
     std::array<juce::TextButton, ps::kSlots> slots;
     std::array<juce::TextButton, 4> pages;
     juce::ComboBox lengthBox, grooveBox, presetBox, fillBox, autoFillBox;
-    juce::ToggleButton feelT { "Set tempo and swing" }, compT { "Bus comp" }, followT { "Follow" };
+    juce::ToggleButton feelT { "Tempo & swing" }, compT { "Bus comp" }, followT { "Follow" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> grooveAmtA, humanizeA, skipA, masterA;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> grooveA, fillA, autoFillA;
     int lastFillShown = -1;
@@ -203,6 +236,11 @@ private:
     juce::Label coreInfo, corePadInfo, coreSensL, coreVarL;
     juce::Slider coreSens, coreVar;
     juce::TooltipWindow tooltipWindow { this, 700 };
+    juce::TextButton bankBB, soundB;
+    juce::Label presetInfo, legendL;
+    std::array<juce::Rectangle<int>, 4> macroCards;
+    std::array<juce::String, 4> macroShown;
+    juce::Rectangle<int> topCard, gridCard;
     int tab = 0;
     juce::Label panelTitle, message, lockInfo;
     std::vector<std::unique_ptr<Knob>> padKnobs, stepKnobs, mixKnobs;

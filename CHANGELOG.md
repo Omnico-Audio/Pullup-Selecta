@@ -4,10 +4,18 @@ Each version installs as its own plugin, named with its version (for example **P
 
 Downloads: the repo's **Releases** page has a zip for each version, containing the VST3 and the standalone app.
 
-## 1.5 — build a kit from a long recording
+## 1.5 — new look, and build a kit from a long recording
 
 Plugin name `Pullup Selecta 1.5` · plugin code `Ps15` · bundle ID `com.omnicoaudio.pullupselecta.v1-5`
 
+- **New look.** A dark, neon interface:
+  - Each drum row is a line in its own colour.
+  - Every step is a small hexagon node, and hits are larger glowing hexagons that grow with velocity.
+  - A honeycomb tail after each hit shows how long the sound actually rings: sample length after the end point, slices, tuning, decay or gate, cut short by a choke group.
+  - The pattern buttons are hexagons and the step numbers sit above the grid.
+  - Groove amount, Humanize, Skip and Master are now four dials in cards along the bottom.
+  - The pad, step, mix and Core controls live in a **Sound** drawer under the grid. Open it from the Sound button; it also opens when you right-click a step or start a core recording. The window grows when the drawer opens.
+  - Row colours are now fixed per pad, so the Mix tab's colour menu is gone.
 - **Core recording (new Core tab).** Load or drop a long recording (a walk in the woods, washing up, a bath; 30 minutes or more is fine). Pullup Selecta finds every sound in it and sorts each one by length, loudness and frequency into Kick, Snare, Hat, Rim, Tom/Bell, Shaker, Tone or Texture. The analysis engine comes from Sample Chopper and runs at roughly 275× real time, reading the file in chunks.
 - **Fill the pads from it.** **Fill all 16**, **Fill Bank A** or **Fill Bank B** puts the best match for each pad's role on it: Kick and Kick 2 get low hits; Snare, Clap and Snare 2 get mid hits; Rim gets a click; the hats get high hits (the shorter one on the closed hat); Block, the toms and Conga get pitched hits (the higher tom on Tom Hi); Cowbell gets a tone; Shaker and Ride get shakers; Crash gets a texture. A variety setting keeps pads from sounding alike. Each sound is levelled by where its energy sits in the spectrum, so low sounds sit louder than bright ones.
 - **Alternatives and Retake.** Each pad keeps up to 8 ranked choices from the recording: step through them with ◀ ▶. **Retake as…** picks the pad again as a different type, for example a texture instead of a shaker.
