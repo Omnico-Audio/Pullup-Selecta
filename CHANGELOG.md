@@ -4,6 +4,18 @@ Each version installs as its own plugin, named with its version (for example **P
 
 Downloads: the repo's **Releases** page has a zip for each version, containing the VST3 and the standalone app.
 
+## 1.7 — Matrix Pastel look
+
+Plugin name `Pullup Selecta 1.7` · plugin code `Ps17` · bundle ID `com.omnicoaudio.pullupselecta.v1-7`
+
+- **New, more minimal dark look (Matrix Pastel, brass accent).**
+  - A warm near-black background, monospaced type throughout, and no panels or borders: controls are bracketed words such as `[Write]` and `[Fill]`.
+  - Each drum row has a soft pastel colour (coral, apricot, pale brass, olive, aqua, powder blue, sage, dusty rose, with a shifted set for Bank B).
+  - Brass is the one accent. It marks the current pattern letter, active toggles, the playhead, the selected step and the macro bars.
+- **Hits are squares sized by velocity.** A dotted trail in the row's colour shows how long each sound rings: the sample's length after its end point, slices, tuning, decay or gate, cut short by its choke group. Empty steps are tiny squares, brighter on each beat.
+- **Macros** (Groove amount, Humanize, Skip, Master) are now thin brass bars, with the label and value above each one.
+- All controls from 1.6 are unchanged; only the look is new.
+
 ## 1.6 — arrow keys change presets again
 
 Plugin name `Pullup Selecta 1.6` · plugin code `Ps16` · bundle ID `com.omnicoaudio.pullupselecta.v1-6`

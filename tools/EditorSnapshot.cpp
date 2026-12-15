@@ -46,6 +46,7 @@ int main (int argc, char** argv)
         e->keyPressed (juce::KeyPress (juce::KeyPress::upKey)); show ("up");
         return 0;
     }
+    for (int i = 0; i < 3; ++i) e->tick(); // let the timer set slot states
     auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
     juce::File out (argv[1]); out.deleteFile();
     juce::FileOutputStream os (out); juce::PNGImageFormat png; png.writeImageToStream (img, os);

@@ -4,23 +4,24 @@
 
 namespace Col
 {
-// Dark neon look: near-black panels, one bright colour per drum row, cyan for the main accent.
-const juce::Colour bg { 0xff0a0c0f }, panel { 0xff111419 }, off { 0xff181c22 }, edge { 0xff262b33 },
-                   gold { 0xff5fe3ea }, gold2 { 0xff9ff3f6 }, ink { 0xffe8ecf2 }, mute { 0xff7d8693 },
-                   yellow { 0xffffd21f }, red { 0xffff3b4f };
+// Matrix Pastel: warm near-black, monospaced type, pastel row colours, one brass accent.
+const juce::Colour bg { 0xff070807 }, panel { 0xff0d0e0b }, off { 0xff1a1b17 }, edge { 0xff23241f },
+                   gold { 0xffc9a43a }, gold2 { 0xffe0c36a }, ink { 0xffe8e6da }, ink2 { 0xffbdbbaf }, mute { 0xff6a6b60 },
+                   beatDot { 0xff34362e }, track { 0xff171814 }, yellow { 0xffe8e6da }, red { 0xffe8e6da };
 inline juce::Colour row (int pad)
 {
     static const juce::Colour c[] {
-        juce::Colour (0xffff3b4f), juce::Colour (0xffff8a1f), juce::Colour (0xffffd21f), juce::Colour (0xffa8f03a),
-        juce::Colour (0xff3fd8ef), juce::Colour (0xff4a6cff), juce::Colour (0xff9b5cff), juce::Colour (0xffff4fb3),
-        juce::Colour (0xffff6b5f), juce::Colour (0xffffb347), juce::Colour (0xfff5e663), juce::Colour (0xff5cf0a0),
-        juce::Colour (0xff5fc8ff), juce::Colour (0xff7f8cff), juce::Colour (0xffc77dff), juce::Colour (0xffff7fd0) };
+        juce::Colour (0xfff09a86), juce::Colour (0xffebb487), juce::Colour (0xffd9c27a), juce::Colour (0xffb7c784),
+        juce::Colour (0xff93d8ca), juce::Colour (0xff93b6dd), juce::Colour (0xffaecda4), juce::Colour (0xffdda7b8),
+        // Bank B: the same family, shifted a little
+        juce::Colour (0xffe8a598), juce::Colour (0xffe3c09a), juce::Colour (0xffcfc48e), juce::Colour (0xffa9c99a),
+        juce::Colour (0xffa5d6e4), juce::Colour (0xffa9aee0), juce::Colour (0xffc4b5dc), juce::Colour (0xffe3b3a3) };
     return c[juce::jlimit (0, 15, pad)];
 }
 inline juce::Colour soundType (int t) // core recording: Kick, Snare, Hat, Rim, Tom/Bell, Shaker, Tone, Texture
 {
-    static const juce::Colour c[] { juce::Colour (0xffff3b4f), juce::Colour (0xffff8a1f), juce::Colour (0xff3fd8ef), juce::Colour (0xffffd21f),
-                                    juce::Colour (0xff9b5cff), juce::Colour (0xffa8f03a), juce::Colour (0xffff4fb3), juce::Colour (0xff4a6cff) };
+    static const juce::Colour c[] { juce::Colour (0xfff09a86), juce::Colour (0xffebb487), juce::Colour (0xff93d8ca), juce::Colour (0xffd9c27a),
+                                    juce::Colour (0xffc4b5dc), juce::Colour (0xffaecda4), juce::Colour (0xffdda7b8), juce::Colour (0xff93b6dd) };
     return c[juce::jlimit (0, 7, t)];
 }
 inline juce::Colour family (int f)
@@ -28,6 +29,7 @@ inline juce::Colour family (int f)
     static const juce::Colour c[] { juce::Colour (0xffd9a441), juce::Colour (0xffc9c2b4), juce::Colour (0xffe0795a), juce::Colour (0xff8fb07a) };
     return c[juce::jlimit (0, 3, f)];
 }
+inline juce::String mono() { return juce::Font::getDefaultMonospacedFontName(); }
 }
 
 /** A pointy-topped hexagon, the shape used for hits, nodes and pattern buttons. */
@@ -44,6 +46,7 @@ public:
     void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool over, bool down) override;
     void drawComboBox (juce::Graphics&, int w, int h, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
     juce::Font getComboBoxFont (juce::ComboBox&) override;
+    juce::Font getLabelFont (juce::Label&) override;
     void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
     void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float pos, float minPos, float maxPos, juce::Slider::SliderStyle, juce::Slider&) override;
     juce::Label* createSliderTextBox (juce::Slider&) override;
@@ -164,6 +167,7 @@ public:
     void showMessage (const juce::String&);
     void loadFiles (int startPad, const juce::Array<juce::File>& items);
     void showTab (int t) { setTab (t); }
+    void tick() { timerCallback(); } // for the snapshot tool
     bool keyPressed (const juce::KeyPress&) override;
     juce::String currentPresetName() const { return presetBox.getText(); }
     bool soundOpen = false;

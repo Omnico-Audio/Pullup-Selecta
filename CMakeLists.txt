@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 # Every release bumps the minor version (1.1 -> 1.2). Each major.minor version becomes a separate plugin
 # ("Pullup Selecta 1.2") with its own plugin code and bundle ID, so versions install and load side by side.
 # The patch number (1.2.0 -> 1.2.1) is for rebuilds of the same version and replaces it in place.
-project(PullupSelecta VERSION 1.6.0 LANGUAGES C CXX)
+project(PullupSelecta VERSION 1.7.0 LANGUAGES C CXX)
 
 set(PS_VERSION_SHORT "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}")
 set(PS_PRODUCT_NAME "Pullup Selecta ${PS_VERSION_SHORT}")

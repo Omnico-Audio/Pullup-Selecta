@@ -16,6 +16,7 @@ static const juce::String dot1 = U8 (" \xc2\xb7 "), dot2 = U8 ("  \xc2\xb7  ");
 //==============================================================================
 SelectaLookAndFeel::SelectaLookAndFeel()
 {
+    setDefaultSansSerifTypefaceName (Col::mono()); // monospaced throughout
     setColour (juce::ResizableWindow::backgroundColourId, Col::bg);
     setColour (juce::TooltipWindow::backgroundColourId, juce::Colour (0xff15191f));
     setColour (juce::TooltipWindow::textColourId, Col::ink);
@@ -76,126 +77,105 @@ static juce::Colour accentOf (const juce::Component& c, juce::Colour fallback)
 
 void SelectaLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, juce::Slider& s)
 {
-    const auto b = juce::Rectangle<int> (x, y, w, h).toFloat().reduced (4);
+    // Thin arc, brass value, a short tick for the pointer.
+    const auto b = juce::Rectangle<int> (x, y, w, h).toFloat().reduced (5);
     const float r = juce::jmin (b.getWidth(), b.getHeight()) / 2, cx = b.getCentreX(), cy = b.getCentreY();
     const float ang = a0 + pos * (a1 - a0);
-    const float th = juce::jmax (3.f, r * 0.2f);
-    const auto c = s.findColour (juce::Slider::rotarySliderFillColourId);
     juce::Path bgArc, valArc;
-    bgArc.addCentredArc (cx, cy, r - th / 2, r - th / 2, 0, a0, a1, true);
-    valArc.addCentredArc (cx, cy, r - th / 2, r - th / 2, 0, a0, ang, true);
-    g.setColour (juce::Colour (0xff1f242b));
-    g.strokePath (bgArc, juce::PathStrokeType (th, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.setColour (c.withAlpha (0.18f));
-    g.strokePath (valArc, juce::PathStrokeType (th + 4, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.setColour (c);
-    g.strokePath (valArc, juce::PathStrokeType (th, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    const float hr = r - th - 4;
-    if (hr > 4)
+    bgArc.addCentredArc (cx, cy, r - 2, r - 2, 0, a0, a1, true);
+    valArc.addCentredArc (cx, cy, r - 2, r - 2, 0, a0, ang, true);
+    g.setColour (Col::off);
+    g.strokePath (bgArc, juce::PathStrokeType (2.f));
+    g.setColour (s.findColour (juce::Slider::rotarySliderFillColourId));
+    g.strokePath (valArc, juce::PathStrokeType (2.f));
+    g.setColour (Col::ink);
+    g.fillRect (juce::Rectangle<float> (3.f, 3.f).withCentre ({ cx + (r - 8) * std::sin (ang), cy - (r - 8) * std::cos (ang) }));
+}
+
+void SelectaLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool, bool)
+{
+    // Text-only controls; a pattern letter that is on gets a brass block behind it.
+    if ((bool) b.getProperties()["hex"] && b.getToggleState())
     {
-        auto hex = hexPath (cx, cy, hr);
-        g.setColour (juce::Colour (0xff15191f));
-        g.fillPath (hex);
-        g.setColour (Col::edge);
-        g.strokePath (hex, juce::PathStrokeType (1.f));
-        g.setColour (Col::ink.withAlpha (0.8f));
-        g.drawLine (cx + (hr * 0.3f) * std::sin (ang), cy - (hr * 0.3f) * std::cos (ang), cx + (hr - 2) * std::sin (ang), cy - (hr - 2) * std::cos (ang), 1.6f);
+        g.setColour (Col::gold);
+        g.fillRect (b.getLocalBounds().toFloat().reduced (2.f, 4.f));
     }
 }
 
-void SelectaLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool over, bool down)
+void SelectaLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool over, bool down)
 {
-    auto r = b.getLocalBounds().toFloat().reduced (1.f);
-    const bool on = b.getToggleState();
-    const auto ac = accentOf (b, Col::gold);
-    const bool hasAccent = ! b.getProperties()["accent"].isVoid();
-    juce::Path shape;
-    if ((bool) b.getProperties()["hex"]) shape = hexPath (r.getCentreX(), r.getCentreY(), juce::jmin (r.getWidth(), r.getHeight()) / 2);
-    else shape.addRoundedRectangle (r, juce::jmin (7.f, r.getHeight() / 2));
-    if (on)
-    {
-        g.setColour (ac.withAlpha (0.14f));
-        g.fillPath (shape);
-        g.setColour (ac.withAlpha (0.25f));
-        g.strokePath (shape, juce::PathStrokeType (4.f)); // soft glow
-    }
-    g.setColour (on ? juce::Colour (0xff111a1e) : (down ? juce::Colour (0xff1b2027) : juce::Colour (0xff13171c)));
-    if (! on) g.fillPath (shape);
-    g.setColour (on ? ac : (hasAccent ? ac.withAlpha (over ? 0.9f : 0.65f) : (over ? juce::Colour (0xff3a414b) : Col::edge)));
-    g.strokePath (shape, juce::PathStrokeType (on ? 1.6f : 1.f));
-}
-
-void SelectaLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool)
-{
-    const bool hasAccent = ! b.getProperties()["accent"].isVoid();
-    auto c = b.getToggleState() ? accentOf (b, Col::gold) : (hasAccent ? accentOf (b, Col::ink) : b.findColour (juce::TextButton::textColourOffId));
-    if (! b.isEnabled()) c = c.withAlpha (0.35f);
+    const bool hex = (bool) b.getProperties()["hex"], bare = hex || (bool) b.getProperties()["bare"];
+    juce::Colour c = b.getToggleState() ? (hex ? Col::bg : Col::gold) : ((bool) b.getProperties()["strong"] ? Col::ink : Col::ink2);
+    if (! b.getToggleState() && hex) c = b.findColour (juce::TextButton::textColourOffId);
+    if (over && ! b.getToggleState()) c = Col::ink;
+    if (down) c = Col::gold2;
+    if (! b.isEnabled()) c = Col::mute.withAlpha (0.5f);
     g.setColour (c);
     g.setFont (getTextButtonFont (b, b.getHeight()));
-    g.drawFittedText (b.getButtonText(), b.getLocalBounds().reduced (4, 2), juce::Justification::centred, 1);
+    const auto t = b.getButtonText();
+    g.drawFittedText (bare ? t : "[" + t + "]", b.getLocalBounds().reduced (2, 1), juce::Justification::centred, 1);
 }
 
 juce::Font SelectaLookAndFeel::getTextButtonFont (juce::TextButton& b, int h)
 {
-    return juce::Font (juce::FontOptions (juce::jmin (13.f, h * 0.5f), (bool) b.getProperties()["hex"] ? juce::Font::bold : juce::Font::plain));
+    return juce::Font (juce::FontOptions (Col::mono(), juce::jmin (12.5f, h * 0.5f), (bool) b.getProperties()["hex"] ? juce::Font::bold : juce::Font::plain));
 }
 
 void SelectaLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b, bool over, bool)
 {
-    auto r = b.getLocalBounds().toFloat().reduced (1.f);
     const bool on = b.getToggleState();
-    const auto ac = accentOf (b, Col::gold);
-    if (on) { g.setColour (ac.withAlpha (0.12f)); g.fillRoundedRectangle (r, 7.f); }
-    else { g.setColour (juce::Colour (0xff13171c)); g.fillRoundedRectangle (r, 7.f); }
-    g.setColour (on ? ac : (over ? juce::Colour (0xff3a414b) : Col::edge));
-    g.drawRoundedRectangle (r, 7.f, on ? 1.5f : 1.f);
-    auto t = r.reduced (10, 0);
-    auto dot = t.removeFromLeft (8).withSizeKeepingCentre (7, 7);
-    g.setColour (on ? ac : Col::mute.withAlpha (0.5f));
-    if (on) g.fillEllipse (dot); else g.drawEllipse (dot, 1.f);
-    t.removeFromLeft (7);
-    g.setColour (on ? ac : Col::ink);
-    g.setFont (juce::FontOptions (13.f));
-    g.drawFittedText (b.getButtonText(), t.toNearestInt(), juce::Justification::centredLeft, 1);
+    g.setColour (on ? Col::gold : (over ? Col::ink : Col::mute));
+    g.setFont (juce::FontOptions (Col::mono(), 12.5f, juce::Font::plain));
+    g.drawFittedText ("[" + b.getButtonText() + "]", b.getLocalBounds(), juce::Justification::centred, 1);
 }
 
 void SelectaLookAndFeel::drawComboBox (juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox& box)
 {
-    auto r = juce::Rectangle<float> (0, 0, (float) w, (float) h).reduced (1.f);
-    g.setColour (juce::Colour (0xff13171c));
-    g.fillRoundedRectangle (r, 7.f);
-    g.setColour (box.isMouseOver (true) ? juce::Colour (0xff3a414b) : Col::edge);
-    g.drawRoundedRectangle (r, 7.f, 1.f);
-    juce::Path tri;
-    const float ax = (float) w - 12, ay = h * 0.5f;
-    tri.addTriangle (ax - 3.5f, ay - 1.5f, ax + 3.5f, ay - 1.5f, ax, ay + 2.5f);
-    g.setColour (Col::mute);
-    g.fillPath (tri);
+    g.setColour (box.isMouseOver (true) ? Col::ink : Col::mute);
+    g.setFont (juce::FontOptions (Col::mono(), 12.5f, juce::Font::plain));
+    g.drawText ("[", 0, 0, 10, h, juce::Justification::centredLeft);
+    g.drawText (juce::String::fromUTF8 ("\xe2\x96\xbe]"), w - 20, 0, 20, h, juce::Justification::centredRight);
+}
+
+juce::Font SelectaLookAndFeel::getLabelFont (juce::Label& l)
+{
+    // Every label in the monospaced face, at the size and weight it asked for
+    const auto f = l.getFont();
+    return juce::Font (juce::FontOptions (Col::mono(), f.getHeight(), f.isBold() ? juce::Font::bold : juce::Font::plain));
 }
 
 juce::Font SelectaLookAndFeel::getComboBoxFont (juce::ComboBox& box)
 {
-    return juce::Font (juce::FontOptions (juce::jmin (13.f, box.getHeight() * 0.5f)));
+    return juce::Font (juce::FontOptions (Col::mono(), juce::jmin (12.5f, box.getHeight() * 0.5f), juce::Font::plain));
 }
 
 void SelectaLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& l)
 {
-    l.setBounds (6, 1, box.getWidth() - 24, box.getHeight() - 2);
+    l.setBounds (8, 1, box.getWidth() - 28, box.getHeight() - 2);
     l.setFont (getComboBoxFont (box));
+    l.setColour (juce::Label::textColourId, Col::ink2);
 }
 
 void SelectaLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float minPos, float maxPos,
                                            juce::Slider::SliderStyle st, juce::Slider& s)
 {
-    if (st != juce::Slider::LinearBar) { LookAndFeel_V4::drawLinearSlider (g, x, y, w, h, pos, minPos, maxPos, st, s); return; }
     if ((bool) s.getProperties()["bignum"]) return; // just the number
-    auto r = juce::Rectangle<int> (x, y, w, h).toFloat().reduced (0.5f);
-    g.setColour (juce::Colour (0xff13171c));
-    g.fillRoundedRectangle (r, 6.f);
-    g.setColour (s.findColour (juce::Slider::trackColourId).withAlpha (0.35f));
-    g.fillRoundedRectangle (r.withWidth (juce::jmax (0.f, pos - (float) x)), 6.f);
-    g.setColour (Col::edge);
-    g.drawRoundedRectangle (r, 6.f, 1.f);
+    if (st == juce::Slider::LinearHorizontal)
+    {
+        // Macro bars: a 6 px track with a brass fill
+        auto r = juce::Rectangle<float> ((float) x, y + h * 0.5f - 3.f, (float) w, 6.f);
+        g.setColour (Col::track);
+        g.fillRect (r);
+        g.setColour (Col::gold);
+        g.fillRect (r.withWidth (juce::jmax (0.f, pos - (float) x)));
+        return;
+    }
+    if (st != juce::Slider::LinearBar) { LookAndFeel_V4::drawLinearSlider (g, x, y, w, h, pos, minPos, maxPos, st, s); return; }
+    auto r = juce::Rectangle<int> (x, y, w, h).toFloat();
+    g.setColour (Col::track);
+    g.fillRect (r);
+    g.setColour (Col::gold.withAlpha (0.35f));
+    g.fillRect (r.withWidth (juce::jmax (0.f, pos - (float) x)));
 }
 
 juce::Label* SelectaLookAndFeel::createSliderTextBox (juce::Slider& s)
@@ -205,9 +185,9 @@ juce::Label* SelectaLookAndFeel::createSliderTextBox (juce::Slider& s)
     l->setColour (juce::Label::outlineColourId, juce::Colours::transparentBlack);
     l->setColour (juce::Label::backgroundColourId, juce::Colours::transparentBlack);
     if ((bool) s.getProperties()["bignum"])
-        l->setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 22.f, juce::Font::bold));
+        l->setFont (juce::FontOptions (Col::mono(), 22.f, juce::Font::plain));
     else
-        l->setFont (juce::FontOptions (12.5f));
+        l->setFont (juce::FontOptions (Col::mono(), 12.f, juce::Font::plain));
     return l;
 }
 
@@ -238,6 +218,8 @@ GridView::GridView (PullupSelectaEditor& e) : ed (e)
             addAndMakeVisible (b);
         }
         muteB[(size_t) r].setButtonText ("M");
+        muteB[(size_t) r].getProperties().set ("bare", true);
+        soloB[(size_t) r].getProperties().set ("bare", true);
         soloB[(size_t) r].setButtonText ("S");
         muteB[(size_t) r].onClick = [this, r] { ed.proc.edit ([&] { ed.proc.sampler.params[(size_t) r].mute = muteB[(size_t) r].getToggleState(); }); };
         soloB[(size_t) r].onClick = [this, r] { ed.proc.edit ([&] { ed.proc.sampler.params[(size_t) r].solo = soloB[(size_t) r].getToggleState(); }); };
@@ -348,7 +330,7 @@ void GridView::paint (juce::Graphics& g)
     }
     g.drawImage (cache, getLocalBounds().toFloat());
 
-    // Moving parts: the playhead line and the step each row is playing.
+    // Moving parts: the brass playhead line and the step each row is playing.
     const auto& P = ed.pattern();
     const int rows = ed.bankBOpen ? kPads : 8;
     const int ph0 = ed.proc.sequencer.playhead[0].load();
@@ -357,11 +339,8 @@ void GridView::paint (juce::Graphics& g)
         if (ph0 >= i0 && ph0 < i0 + per && ph0 < P.stepCount (0))
         {
             const float x = stepX (0, ph0 - i0, per);
-            const float y0 = (float) headH - 6, y1 = (float) rowTop (rows - 1) + rowH;
-            g.setColour (Col::ink.withAlpha (0.08f));
-            g.fillRect (x - 4, y0, 8.f, y1 - y0);
-            g.setColour (Col::ink.withAlpha (0.9f));
-            g.fillRect (x - 0.75f, y0, 1.5f, y1 - y0);
+            g.setColour (Col::gold);
+            g.fillRect (x - 0.5f, (float) headH - 6, 1.f, (float) rowTop (rows - 1) + rowH - headH + 6);
         }
     }
     for (int r = 0; r < rows; ++r)
@@ -372,9 +351,9 @@ void GridView::paint (juce::Graphics& g)
         if (ph < i0 || ph >= i0 + per || ph >= P.stepCount (r)) continue;
         const float x = stepX (r, ph - i0, per), cy = (float) rowTop (r) + rowH * 0.5f;
         auto it = row.steps.find (ph);
-        const float rad = it != row.steps.end() ? 7.f + 8.f * (it->second.accent ? 1.f : it->second.velocity / 127.f) + 3.f : 8.f;
-        g.setColour ((it != row.steps.end() ? Col::row (r) : Col::ink).withAlpha (0.9f));
-        g.strokePath (hexPath (x, cy, rad), juce::PathStrokeType (1.5f));
+        const float d = it != row.steps.end() ? std::round (7.f + 9.f * (it->second.accent ? 1.f : it->second.velocity / 127.f)) + 6.f : 9.f;
+        g.setColour (it != row.steps.end() ? Col::gold2 : Col::gold.withAlpha (0.6f));
+        g.drawRect (juce::Rectangle<float> (d, d).withCentre ({ x, cy }), 1.f);
     }
     // Velocity readout while dragging a hit
     if (dragRow >= 0 && dragMoved)
@@ -382,8 +361,8 @@ void GridView::paint (juce::Graphics& g)
         {
             const int rt = resTicks (P.rows[(size_t) dragRow].res), per = kTicksBar / rt;
             const float x = stepX (dragRow, dragIdx - ed.page * per, per);
-            g.setColour (Col::ink);
-            g.setFont (juce::FontOptions (11.f, juce::Font::bold));
+            g.setColour (Col::gold2);
+            g.setFont (juce::FontOptions (Col::mono(), 11.f, juce::Font::plain));
             g.drawText (juce::String (it->second.velocity), juce::Rectangle<float> (x - 20, (float) rowTop (dragRow) - 8, 40, 14), juce::Justification::centred);
         }
 }
@@ -392,94 +371,62 @@ void GridView::paintStatic (juce::Graphics& g)
 {
     const auto& P = ed.pattern();
     const int rows = ed.bankBOpen ? kPads : 8;
-    const auto a0 = stepsArea (0);
-    const float gridTop = (float) headH - 4, gridBottom = (float) rowTop (rows - 1) + rowH;
 
-    // Alternate beats get a faint band
+    // Step numbers (row 1's resolution); beat starts brighter
     {
         const int rt = resTicks (P.rows[0].res), per = kTicksBar / rt;
-        const float w = a0.getWidth() / 4.f;
-        g.setColour (juce::Colours::white.withAlpha (0.022f));
-        for (int b = 0; b < 4; b += 2)
-            g.fillRoundedRectangle (a0.getX() + b * w, gridTop, w, gridBottom - gridTop, 6.f);
-        // Step numbers (row 1's resolution); beat starts brighter
-        g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.f, juce::Font::plain));
+        g.setFont (juce::FontOptions (Col::mono(), 10.f, juce::Font::plain));
         for (int k = 0; k < per; ++k)
         {
             const bool beat = (k * rt) % kPPQ == 0;
-            g.setColour (beat ? Col::ink : Col::mute.withAlpha (0.7f));
+            g.setColour (beat ? Col::ink2 : Col::mute);
             g.drawText (juce::String (ed.page * per + k + 1), juce::Rectangle<float> (stepX (0, k, per) - 14, 4, 28, 16), juce::Justification::centred);
         }
     }
-    g.setFont (juce::FontOptions (11.f, juce::Font::bold));
+    g.setFont (juce::FontOptions (Col::mono(), 10.5f, juce::Font::plain));
     g.setColour (Col::mute);
-    g.drawText ("BANK A" + dot1 + "PADS 1-8", 12, 4, 200, 16, juce::Justification::centredLeft);
+    g.drawText ("BANK_A / PADS 1-8", 12, 4, 220, 16, juce::Justification::centredLeft);
     if (ed.bankBOpen)
-    {
-        g.setColour (Col::mute);
-        g.drawText (juce::String::fromUTF8 ("\xe2\x96\xbe  ") + "BANK B" + dot1 + "PADS 9-16" + dot1 + "click to fold", 12, rowTop (8) - headH + 6, 400, 16, juce::Justification::centredLeft);
-    }
+        g.drawText ("[-] BANK_B / PADS 9-16 / click to fold", 12, rowTop (8) - headH + 6, 420, 16, juce::Justification::centredLeft);
 
     for (int r = 0; r < rows; ++r)
     {
         const auto& pp = ed.proc.sampler.params[(size_t) r];
         const auto colour = Col::row (r);
         const float cy = (float) rowTop (r) + rowH * 0.5f;
-        const bool dim = pp.mute;
+        const float alpha = pp.mute ? 0.3f : 1.f;
 
-        if (r == ed.selPad)
-        {
-            g.setColour (colour.withAlpha (0.06f));
-            g.fillRoundedRectangle (4.f, (float) rowTop (r) + 3, (float) getWidth() - 8, (float) rowH - 6, 8.f);
-        }
         if (r == dropRow)
         {
-            g.setColour (Col::gold2);
-            g.drawRoundedRectangle (4.f, (float) rowTop (r) + 3, (float) getWidth() - 8, (float) rowH - 6, 8.f, 1.5f);
+            g.setColour (Col::gold);
+            g.drawRect (juce::Rectangle<float> (2.f, (float) rowTop (r) + 2, (float) getWidth() - 4, (float) rowH - 4), 1.f);
         }
         g.setColour (colour);
-        g.fillPath (hexPath (19, cy, 5.5f));
-        g.setColour (r == ed.selPad ? colour.brighter (0.3f) : Col::ink);
-        g.setFont (juce::FontOptions (13.5f, r == ed.selPad ? juce::Font::bold : juce::Font::plain));
-        g.drawText (juce::String (pp.name), 32, (int) cy - 10, nameW - 36, 20, juce::Justification::centredLeft, true);
+        g.fillRect (juce::Rectangle<float> (14, cy - 3, 6, 6));
+        g.setColour (r == ed.selPad ? Col::ink : Col::ink2);
+        g.setFont (juce::FontOptions (Col::mono(), 12.5f, r == ed.selPad ? juce::Font::bold : juce::Font::plain));
+        g.drawText (juce::String (pp.name), 30, (int) cy - 10, nameW - 32, 20, juce::Justification::centredLeft, true);
 
         const auto& row = P.rows[(size_t) r];
         const int rt = resTicks (row.res), per = kTicksBar / rt, i0 = ed.page * per, cnt = P.stepCount (r);
-        const int lastOn = juce::jlimit (-1, per - 1, cnt - 1 - i0);
-        const float xFirst = stepX (r, 0, per), xLast = stepX (r, per - 1, per);
 
-        // The line: bright where the row plays, faint past its length
-        if (lastOn >= 0)
-        {
-            g.setColour (colour.withAlpha (dim ? 0.18f : 0.5f));
-            g.fillRect (xFirst, cy - 0.75f, stepX (r, lastOn, per) - xFirst, 1.5f);
-        }
-        if (lastOn < per - 1)
-        {
-            g.setColour (Col::edge);
-            g.fillRect (stepX (r, juce::jmax (0, lastOn), per), cy - 0.5f, xLast - stepX (r, juce::jmax (0, lastOn), per), 1.f);
-        }
-
-        // Empty nodes
+        // Empty steps: tiny squares, brighter on the beat, dimmer past the row's length
         for (int k = 0; k < per; ++k)
         {
             if (row.steps.count (i0 + k) && i0 + k < cnt) continue;
-            auto hex = hexPath (stepX (r, k, per), cy, 4.5f);
-            g.setColour (juce::Colour (0xff15191f));
-            g.fillPath (hex);
-            g.setColour (i0 + k < cnt ? juce::Colour (0xff2e353e) : juce::Colour (0xff1d2228));
-            g.strokePath (hex, juce::PathStrokeType (1.f));
+            const bool beat = (k * rt) % kPPQ == 0;
+            g.setColour (i0 + k >= cnt ? Col::off.withAlpha (0.5f) : (beat ? Col::beatDot : Col::off));
+            g.fillRect (juce::Rectangle<float> (3, 3).withCentre ({ stepX (r, k, per), cy }));
         }
 
-        // Hits: honeycomb tail for how long the sound rings, then the hexagon (bigger = harder)
+        // Hits: a square sized by velocity, then a dotted trail as long as the sound rings
         for (auto& [idx, st] : row.steps)
         {
             if (idx < i0 || idx >= i0 + per || idx >= cnt) continue;
             const int k = idx - i0;
             const float x = stepX (r, k, per);
             const float v = st.accent ? 1.f : st.velocity / 127.f;
-            const float rad = 7.f + 8.f * v;
-            const float alpha = dim ? 0.35f : 1.f;
+            const float d = std::round (7.f + 9.f * v);
 
             double len = ringTicks (r, st);
             if (pp.choke > 0) // a choke group cuts the sound at the next hit in the group
@@ -494,44 +441,28 @@ void GridView::paintStatic (juce::Graphics& g)
                         if (dt > 0 && dt < len && ! (rr == r && oi == idx)) len = dt;
                     }
                 }
-            const float tx0 = x + rad + 1.f, tx1 = juce::jmin ((float) getWidth() - 2.f, tickX (r, (double) k * rt + len));
-            if (tx1 - tx0 > 6.f)
+            const float tx0 = x + d * 0.5f + 4.f, tx1 = juce::jmin ((float) getWidth() - 4.f, tickX (r, (double) k * rt + len));
+            for (float tx = tx0; tx < tx1; tx += 5.f)
             {
-                const float hr = 2.7f, dx = hr * 1.75f;
-                int col = 0;
-                for (float tx = tx0 + hr; tx < tx1 - hr; tx += dx, ++col)
-                {
-                    const float t = (tx - tx0) / juce::jmax (1.f, tx1 - tx0);
-                    g.setColour (colour.withAlpha (alpha * (0.85f - 0.6f * t)));
-                    for (int lane = -1; lane <= 1; lane += 2)
-                        g.strokePath (hexPath (tx + (lane > 0 ? dx * 0.5f : 0.f), cy + lane * hr * 1.05f, hr), juce::PathStrokeType (0.9f));
-                }
+                const float t = (tx - tx0) / juce::jmax (1.f, tx1 - tx0);
+                g.setColour (colour.withAlpha (alpha * (0.7f - 0.5f * t)));
+                g.fillRect (juce::Rectangle<float> (tx, cy - 1.f, 2.f, 2.f));
             }
 
-            auto hex = hexPath (x, cy, rad);
-            for (int glow = 3; glow >= 1; --glow)
-            {
-                g.setColour (colour.withAlpha (alpha * 0.07f * (4 - glow)));
-                g.fillPath (hexPath (x, cy, rad + glow * 3.f));
-            }
-            g.setColour (juce::Colour (0xff12161b));
-            g.fillPath (hex);
             g.setColour (colour.withAlpha (alpha));
-            g.strokePath (hex, juce::PathStrokeType (st.accent ? 2.4f : 1.8f));
-            if (st.accent) { g.setColour (Col::ink.withAlpha (0.7f * alpha)); g.strokePath (hexPath (x, cy, rad - 3.f), juce::PathStrokeType (0.8f)); }
-            g.setColour (colour.withAlpha (alpha));
-            g.fillEllipse (x - 2.6f, cy - 2.6f, 5.2f, 5.2f);
-            if (st.hasDetail()) { g.setColour (Col::ink.withAlpha (alpha)); g.fillEllipse (x + rad * 0.55f, cy - rad * 0.95f, 3.5f, 3.5f); }
+            g.fillRect (juce::Rectangle<float> (d, d).withCentre ({ x, cy }));
+            if (st.accent) { g.setColour (Col::bg); g.drawRect (juce::Rectangle<float> (d - 4, d - 4).withCentre ({ x, cy }), 1.f); }
+            if (st.hasDetail()) { g.setColour (Col::ink.withAlpha (alpha)); g.fillRect (juce::Rectangle<float> (x + d * 0.5f + 1, cy - d * 0.5f - 3, 2.5f, 2.5f)); }
             if (st.ratchet > 1)
             {
                 g.setColour (colour.withAlpha (alpha));
-                g.setFont (juce::FontOptions (10.f, juce::Font::bold));
-                g.drawText (juce::String::fromUTF8 ("\xc3\x97") + juce::String (st.ratchet), juce::Rectangle<float> (x - 12, cy + rad - 1, 24, 12), juce::Justification::centred);
+                g.setFont (juce::FontOptions (Col::mono(), 9.5f, juce::Font::plain));
+                g.drawText ("x" + juce::String (st.ratchet), juce::Rectangle<float> (x - 12, cy + d * 0.5f + 1, 24, 11), juce::Justification::centred);
             }
             if (r == ed.selPad && idx == ed.selStep)
             {
-                g.setColour (Col::ink);
-                g.strokePath (hexPath (x, cy, rad + 4.f), juce::PathStrokeType (1.4f));
+                g.setColour (Col::gold);
+                g.drawRect (juce::Rectangle<float> (d + 6, d + 6).withCentre ({ x, cy }), 1.f);
             }
         }
     }
@@ -670,7 +601,7 @@ PullupSelectaEditor::~PullupSelectaEditor()
 
 void PullupSelectaEditor::buildTopBar()
 {
-    playB.getProperties().set ("accent", (juce::int64) Col::gold.getARGB());
+    playB.getProperties().set ("strong", true);
     playB.onClick = [this]
     {
         proc.internalPlaying = ! proc.internalPlaying.load();
@@ -705,10 +636,10 @@ void PullupSelectaEditor::buildTopBar()
         // The four macros are dials in cards along the bottom, each in its own colour.
         juce::Slider* ms[] { &grooveAmt, &humanize, &skip, &master };
         juce::Label* ls[] { &grooveAmtL, &humanizeL, &skipL, &masterL };
-        const juce::Colour mc[] { Col::red, Col::yellow, Col::row (4), Col::row (3) };
+        const juce::Colour mc[] { Col::gold, Col::gold, Col::gold, Col::gold };
         for (int i = 0; i < 4; ++i)
         {
-            ms[i]->setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+            ms[i]->setSliderStyle (juce::Slider::LinearHorizontal);
             ms[i]->setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
             ms[i]->setColour (juce::Slider::rotarySliderFillColourId, mc[i]);
             ms[i]->onValueChange = [this] { repaint(); };
@@ -771,15 +702,15 @@ void PullupSelectaEditor::buildTopBar()
     barL.setText ("BAR", juce::dontSendNotification);
     barL.setFont (juce::FontOptions (11.f));
     followT.setToggleState (true, juce::dontSendNotification);
-    mutateB.getProperties().set ("accent", (juce::int64) Col::yellow.getARGB());
-    fillB.getProperties().set ("accent", (juce::int64) Col::red.getARGB());
+    mutateB.getProperties().set ("strong", true);
+    fillB.getProperties().set ("strong", true);
     presetInfo.setColour (juce::Label::textColourId, Col::mute);
     presetInfo.setFont (juce::FontOptions (12.f));
     addAndMakeVisible (presetInfo);
     legendL.setColour (juce::Label::textColourId, Col::mute);
     legendL.setFont (juce::FontOptions (11.5f));
     legendL.setJustificationType (juce::Justification::centredRight);
-    legendL.setText (U8 ("Bigger hex = harder hit \xc2\xb7 honeycomb tail = how long it rings \xc2\xb7 click to toggle \xc2\xb7 drag up/down for velocity \xc2\xb7 right-click to edit the step"),
+    legendL.setText (U8 ("square size = velocity \xc2\xb7 dotted trail = how long it rings \xc2\xb7 click to toggle \xc2\xb7 drag up/down for velocity \xc2\xb7 right-click to edit"),
                      juce::dontSendNotification);
     addAndMakeVisible (legendL);
     bankBB.onClick = [this] { setBankBOpen (! bankBOpen); };
@@ -1663,7 +1594,7 @@ void PullupSelectaEditor::timerCallback()
         auto& b = slots[(size_t) i];
         const bool on = i == cur || (i == q && blink < 15);
         b.setToggleState (on, juce::dontSendNotification);
-        b.setColour (juce::TextButton::textColourOffId, proc.patterns[(size_t) i].empty() ? Col::ink : Col::gold2);
+        b.setColour (juce::TextButton::textColourOffId, proc.patterns[(size_t) i].empty() ? Col::mute : Col::ink);
     }
     if (++nameCheck % 6 == 0 && proc.presetDisplayName (proc.sequencer.currentSlot()) != lastShownName) updatePresetCombo(); // the * appears as soon as you edit
     static int lastSlot = -1;
@@ -1697,19 +1628,10 @@ void PullupSelectaEditor::timerCallback()
 void PullupSelectaEditor::paint (juce::Graphics& g)
 {
     g.fillAll (Col::bg);
-    auto card = [&g] (juce::Rectangle<int> r)
-    {
-        if (r.isEmpty()) return;
-        g.setColour (Col::panel);
-        g.fillRoundedRectangle (r.toFloat(), 12.f);
-        g.setColour (Col::edge.withAlpha (0.8f));
-        g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 12.f, 1.f);
-    };
-    card (topCard);
-    card (gridCard);
-    if (soundOpen) card (tabs[0].getBounds().getUnion (panelTitle.getBounds()).withX (16).withRight (getWidth() - 16).withY (tabs[0].getY() - 10)
-                             .withBottom (gridCard.getBottom() + 12 + drawerH));
-    for (auto& c : macroCards) card (c);
+    // No panels: just a hairline above the Sound drawer and above the macros
+    g.setColour (Col::edge);
+    if (soundOpen) g.fillRect (16, gridCard.getBottom() + 6, getWidth() - 32, 1);
+    if (! macroCards[0].isEmpty()) g.fillRect (16, macroCards[0].getY() - 10, getWidth() - 32, 1);
 
     // Logo: the pad-wave mark, original colours
     const int xs[] { 0, 10, 20, 34, 44, 54, 68, 78, 88 };
@@ -1730,35 +1652,34 @@ void PullupSelectaEditor::paint (juce::Graphics& g)
     draw (3, 0, mid, juce::Colour (0xffc6ff3d));
     draw (6, 1, right, juce::Colour (0xfff4f4f0));
     g.setColour (Col::ink);
-    g.setFont (juce::FontOptions (16.f, juce::Font::bold));
-    const juce::String nm ("Pullup Selecta");
+    g.setFont (juce::FontOptions (Col::mono(), 14.f, juce::Font::bold));
+    const juce::String nm ("PULLUP_SELECTA");
     const int tx = topCard.getX() + 52;
-    g.drawText (nm, tx, topCard.getY(), 130, topCard.getHeight(), juce::Justification::centredLeft);
+    g.drawText (nm, tx, topCard.getY(), 150, topCard.getHeight(), juce::Justification::centredLeft);
     const int nw = (int) juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), nm);
-    g.setColour (Col::gold);
-    g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 12.f, juce::Font::plain));
-    g.drawText (juce::String (JucePlugin_VersionString).upToLastOccurrenceOf (".", false, false), tx + nw + 6, topCard.getY() + 2, 40, topCard.getHeight(), juce::Justification::centredLeft);
+    g.setColour (Col::mute);
+    g.setFont (juce::FontOptions (Col::mono(), 11.f, juce::Font::plain));
+    g.drawText (juce::String (JucePlugin_VersionString).upToLastOccurrenceOf (".", false, false), tx + nw + 8, topCard.getY() + 1, 40, topCard.getHeight(), juce::Justification::centredLeft);
 
-    // Macro cards: label and value beside each dial
+    // Macros: label on the left, value on the right, bar underneath
     juce::Slider* ms[] { &grooveAmt, &humanize, &skip, &master };
     const char* names[] { "GROOVE AMOUNT", "HUMANIZE", "SKIP", "MASTER" };
     for (int i = 0; i < 4; ++i)
     {
-        auto c = macroCards[(size_t) i];
+        auto c = macroCards[(size_t) i].withHeight (22);
         if (c.isEmpty()) continue;
-        auto t = c.withTrimmedLeft (86).reduced (0, 14);
         g.setColour (Col::mute);
-        g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.f, juce::Font::plain));
-        g.drawText (names[i], t.removeFromTop (16), juce::Justification::centredLeft);
+        g.setFont (juce::FontOptions (Col::mono(), 11.f, juce::Font::plain));
+        g.drawText (names[i], c, juce::Justification::centredLeft);
         g.setColour (Col::ink);
-        g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 20.f, juce::Font::bold));
-        g.drawText (ms[i]->getTextFromValue (ms[i]->getValue()), t, juce::Justification::centredLeft);
+        g.setFont (juce::FontOptions (Col::mono(), 15.f, juce::Font::plain));
+        g.drawText (ms[i]->getTextFromValue (ms[i]->getValue()), c, juce::Justification::centredRight);
     }
 }
 
 int PullupSelectaEditor::desiredHeight() const
 {
-    return 116 + 8 + grid.heightFor (bankBOpen) + 4 + 28 + 10 + (soundOpen ? 12 + drawerH : 0) + 12 + 76 + 14;
+    return 116 + 8 + grid.heightFor (bankBOpen) + 4 + 28 + 10 + (soundOpen ? 12 + drawerH : 0) + 16 + 52 + 16;
 }
 
 void PullupSelectaEditor::resized()
@@ -1826,12 +1747,12 @@ void PullupSelectaEditor::resized()
     }
 
     // Macro dials
-    const int cw = (W - 32 - 3 * 12) / 4;
+    const int cw = (W - 32 - 3 * 28) / 4;
     juce::Slider* ms[] { &grooveAmt, &humanize, &skip, &master };
     for (int i = 0; i < 4; ++i)
     {
-        macroCards[(size_t) i] = { 16 + i * (cw + 12), y, cw, 76 };
-        ms[i]->setBounds (macroCards[(size_t) i].getX() + 14, y + 8, 60, 60);
+        macroCards[(size_t) i] = { 16 + i * (cw + 28), y + 4, cw, 48 };
+        ms[i]->setBounds (macroCards[(size_t) i].getX(), y + 30, macroCards[(size_t) i].getWidth(), 18);
     }
 }
 
@@ -1986,14 +1907,14 @@ void CoreMapView::paint (juce::Graphics& g)
 {
     auto b = getLocalBounds().toFloat();
     auto a = mapArea();
-    g.setColour (juce::Colour (0xff141414));
-    g.fillRoundedRectangle (a, 6.f);
+    g.setColour (Col::panel);
+    g.fillRect (a);
     chipRects.clear();
 
     auto& proc = ed.proc;
     if (! proc.core)
     {
-        g.setFont (juce::FontOptions (13.f));
+        g.setFont (juce::FontOptions (Col::mono(), 12.f, juce::Font::plain));
         if (proc.isCoreAnalysing())
         {
             auto bar = a.reduced (20, a.getHeight() / 2 - 6);
@@ -2020,7 +1941,7 @@ void CoreMapView::paint (juce::Graphics& g)
     // Type chips: count per type; click to show only that type
     {
         float x = b.getX();
-        g.setFont (juce::FontOptions (12.f));
+        g.setFont (juce::FontOptions (Col::mono(), 11.5f, juce::Font::plain));
         for (int t = 0; t < chopper::numSoundTypes; ++t)
         {
             const auto label = juce::String (chopper::typeName ((chopper::SoundType) t)) + " " + juce::String (r.typeCounts[(size_t) t]);
@@ -2028,10 +1949,9 @@ void CoreMapView::paint (juce::Graphics& g)
             juce::Rectangle<float> chip (x, b.getY(), w, (float) chipH);
             chipRects.push_back (chip);
             const bool on = filter < 0 || filter == t;
-            g.setColour (filter == t ? Col::soundType (t).withAlpha (0.25f) : Col::panel);
-            g.fillRoundedRectangle (chip, 9.f);
+            if (filter == t) { g.setColour (Col::soundType (t).withAlpha (0.2f)); g.fillRect (chip); }
             g.setColour (Col::soundType (t).withAlpha (on ? 1.f : 0.35f));
-            g.fillEllipse (chip.getX() + 7, chip.getCentreY() - 4, 8, 8);
+            g.fillRect (chip.getX() + 7, chip.getCentreY() - 3, 6.f, 6.f);
             g.setColour (on ? Col::ink : Col::mute);
             g.drawText (label, chip.withTrimmedLeft (19), juce::Justification::centredLeft);
             x += w + 4;
@@ -2073,7 +1993,7 @@ void CoreMapView::paint (juce::Graphics& g)
         if (i == selected) { g.setColour (Col::ink); g.drawRect (juce::Rectangle<float> (x0, a.getY() + 1, x1 - x0, a.getHeight() - 2), 1.5f); }
     }
     // Which pads use which sounds
-    g.setFont (juce::FontOptions (10.f, juce::Font::bold));
+    g.setFont (juce::FontOptions (Col::mono(), 10.f, juce::Font::plain));
     for (int p = 0; p < kPads; ++p)
     {
         if (! proc.padFromCore[(size_t) p] || (size_t) p >= r.kit.size()) continue;
@@ -2083,7 +2003,7 @@ void CoreMapView::paint (juce::Graphics& g)
         if (x0 < a.getX() - 20 || x0 > a.getRight()) continue;
         juce::Rectangle<float> tag (x0 - 1, a.getY() + 3 + (p % 3) * 15.f, 18, 13);
         g.setColour (p == ed.selPad ? Col::gold2 : Col::ink.withAlpha (0.85f));
-        g.fillRoundedRectangle (tag, 3.f);
+        g.fillRect (tag);
         g.setColour (Col::bg);
         g.drawText (juce::String (p + 1), tag, juce::Justification::centred);
     }
@@ -2093,7 +2013,7 @@ void CoreMapView::paint (juce::Graphics& g)
     if (viewLen < 0.999)
     {
         g.setColour (Col::mute);
-        g.setFont (juce::FontOptions (11.f));
+        g.setFont (juce::FontOptions (Col::mono(), 11.f, juce::Font::plain));
         const double secs = total / r.sampleRate;
         auto mmss = [] (double t) { const int m = (int) (t / 60); return juce::String (m) + ":" + juce::String ((int) (t - m * 60)).paddedLeft ('0', 2); };
         g.drawText (mmss (viewStart * secs) + " - " + mmss ((viewStart + viewLen) * secs), a.reduced (6, 2), juce::Justification::bottomRight);
