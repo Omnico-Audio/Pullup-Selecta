@@ -121,6 +121,8 @@ public:
     juce::String applyCorePad (int pad);
     /** Next/previous ranked alternative for a pad. */
     juce::String stepCoreAlternative (int pad, int delta);
+    /** Picks a pad's choice by number (0 = best match). */
+    juce::String setCoreChoice (int pad, int choice);
     /** Re-picks a pad's candidates as a different type ("give me a texture here"). */
     juce::String retakeAs (int pad, chopper::SoundType type);
     /** Puts one specific sound from the recording onto a pad (drag from the event map). */

@@ -185,6 +185,18 @@ juce::String PullupSelectaProcessor::stepCoreAlternative (int pad, int delta)
          + " of " + juce::String ((int) k.candidates.size()) + ")";
 }
 
+juce::String PullupSelectaProcessor::setCoreChoice (int pad, int choice)
+{
+    if (! core || ! juce::isPositiveAndBelow (pad, kPads)) return {};
+    auto k = core->getResult().kit[(size_t) pad];
+    if (! juce::isPositiveAndBelow (choice, (int) k.candidates.size())) return {};
+    k.selected = choice;
+    core->setSlot (pad, k);
+    const auto msg = applyCorePad (pad);
+    return msg.isNotEmpty() ? msg : "Pad " + juce::String (pad + 1) + ": " + coreSliceLabel (k.sliceIndex()) + " (choice " + juce::String (choice + 1)
+                                     + " of " + juce::String ((int) k.candidates.size()) + ")";
+}
+
 juce::String PullupSelectaProcessor::retakeAs (int pad, SoundType type)
 {
     if (! core) return "Load a core recording first.";

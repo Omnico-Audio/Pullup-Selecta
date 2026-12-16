@@ -38,6 +38,7 @@ struct PadParams
     float level = 0.8f, pan = 0;
     float accent = 0.25f;
     bool followGroove = true, mute = false, solo = false;
+    bool lockMutate = false; // the lane's L button: Mutate leaves it alone
     bool sliceOn = false;
     int sliceCount = 8;    // 0 = automatic (transients)
     float sliceFadeMs = 8; // fade wherever a hit ends early (end point, slice, decay, gate, choke) so nothing clicks

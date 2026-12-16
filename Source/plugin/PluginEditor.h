@@ -73,7 +73,7 @@ public:
     void refreshControls();
     int rowAt (int y) const;
 
-    static constexpr int nameW = 132, resW = 70, msW = 58, rowH = 44, headH = 26;
+    static constexpr int nameW = 150, resW = 66, msW = 100, rowH = 44, headH = 26; // label column ~ 300 px, as in Nodal Selecta
     int heightFor (bool bankB) const { return headH * (bankB ? 2 : 1) + rowH * (bankB ? 16 : 8) + 6; }
 
 private:
@@ -91,7 +91,7 @@ private:
     int dragRow = -1, dragIdx = -1, dragStartVel = 100;
     bool dragCreated = false, dragMoved = false;
     std::array<juce::ComboBox, ps::kPads> res;
-    std::array<juce::TextButton, ps::kPads> muteB, soloB;
+    std::array<juce::TextButton, ps::kPads> muteB, soloB, prevB, nextB, lockB;
 };
 
 class WaveView : public juce::Component
@@ -134,6 +134,15 @@ private:
     int sliceAt (juce::Point<float>) const;
     double xToFrac (float x) const;
     float fracToX (double f) const;
+};
+
+/** One line of live readouts under the preset row (BAR, STEP, HITS...), then the latest message. */
+class StatusView : public juce::Component
+{
+public:
+    std::vector<std::pair<juce::String, juce::String>> items;
+    juce::String note;
+    void paint (juce::Graphics&) override;
 };
 
 class PullupSelectaEditor : public juce::AudioProcessorEditor,
@@ -179,6 +188,9 @@ public:
     void startCoreAnalysis (const juce::File& f, bool fillAfter);
     void refreshCoreStrip();
     void showRetakeMenu();
+    void stepCoreFor (int pad, int delta);
+    StatusView statusView;
+    std::array<juce::TextButton, 8> coreChips;
 
 private:
     void timerCallback() override;

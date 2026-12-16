@@ -4,6 +4,21 @@ Each version installs as its own plugin, named with its version (for example **P
 
 Downloads: the repo's **Releases** page has a zip for each version, containing the VST3 and the standalone app.
 
+## 1.8 — same layout as Nodal Selecta
+
+Plugin name `Pullup Selecta 1.8` · plugin code `Ps18` · bundle ID `com.omnicoaudio.pullupselecta.v1-8`
+
+The basic controls are now where they are in Nodal Selecta, so moving between the two plugins doesn't mean relearning where things live. Each plugin keeps its own features.
+
+- **Top row:** name and version, then `[ PLAY ]`, which turns brass while playing, then BPM. The pattern letters and the length, bar, Follow and Bus comp controls stay on this row.
+- **Preset row:** `[‹]` preset `[›]`, then the preset's description, then the actions on the right: Write, Mutate, Tempo & swing, Fill, fill choice, Auto fill, groove and Re-roll.
+- **Status line** under the preset row: live **BAR**, **STEP** and **HITS** readouts (plus **LOCKED** and **CORE** when they apply), then the latest message. Messages used to appear under the grid.
+- **Lane buttons** in Nodal's order next to each drum's resolution: **‹ ›** step through other sounds for that pad from the core recording, **L** locks the lane so Mutate leaves it alone (new, saved with the project), then **M** and **S**. The lane label column is about 300 px wide, as in Nodal.
+- **Keys:** Space plays and stops; the left/right and up/down arrow keys change preset.
+- **Under the grid:** the key on the left, Bank B and Sound on the right.
+- **Controls:** dim until hovered, white for the main actions, brass when switched on, matching Nodal's button colours. The macro bars have Nodal's rounded track and thin thumb.
+- **Core tab:** Nodal's dashed **[+] Drop a long recording** box, which you can also click, with a thin progress line while analysing. Numbered **choice chips (1-8)** let you jump straight to any of the selected pad's choices.
+
 ## 1.7 — Matrix Pastel look
 
 Plugin name `Pullup Selecta 1.7` · plugin code `Ps17` · bundle ID `com.omnicoaudio.pullupselecta.v1-7`

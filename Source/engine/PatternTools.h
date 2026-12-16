@@ -17,7 +17,7 @@ void extendPattern (Pattern& p, int newLength16);
     kicks on the beat (1, 2, 3, 4), the snare and clap backbeat (2 and 4), and every accented hit.
     Returns the number of changes made (3 to 5).
 */
-int mutatePattern (Pattern& p, uint32_t seed);
+int mutatePattern (Pattern& p, uint32_t seed, uint32_t lockedPads = 0); // lockedPads: bit per pad that must not change
 
 /** True when a hit is one of the beat's anchors, which Mutate leaves alone. */
 bool isAnchor (const Pattern& p, int pad, int stepIndex, const Step& s);

@@ -566,7 +566,8 @@ juce::ValueTree PullupSelectaProcessor::padsToTree() const
          .setProperty ("choke", p.choke, nullptr).setProperty ("level", p.level, nullptr).setProperty ("pan", p.pan, nullptr)
          .setProperty ("acc", p.accent, nullptr).setProperty ("groove", p.followGroove, nullptr).setProperty ("mute", p.mute, nullptr)
          .setProperty ("solo", p.solo, nullptr).setProperty ("slice", p.sliceOn, nullptr).setProperty ("slices", p.sliceCount, nullptr)
-         .setProperty ("sfade", p.sliceFadeMs, nullptr);
+         .setProperty ("sfade", p.sliceFadeMs, nullptr)
+         .setProperty ("mlock", p.lockMutate, nullptr);
 
         if (const auto& set = sampler.samples[(size_t) i])
         {
@@ -608,6 +609,7 @@ void PullupSelectaProcessor::padsFromTree (const juce::ValueTree& pads)
         p.level = t.getProperty ("level", 0.8f); p.pan = t.getProperty ("pan", 0.0f); p.accent = t.getProperty ("acc", 0.25f);
         p.followGroove = t.getProperty ("groove", true); p.mute = t.getProperty ("mute", false); p.solo = t.getProperty ("solo", false);
         p.sliceOn = t.getProperty ("slice", p.sliceOn); p.sliceCount = t.getProperty ("slices", p.sliceCount); p.sliceFadeMs = t.getProperty ("sfade", p.sliceFadeMs);
+        p.lockMutate = t.getProperty ("mlock", p.lockMutate);
 
         std::shared_ptr<const SampleSet> set;
         if (t.hasProperty ("pcm"))

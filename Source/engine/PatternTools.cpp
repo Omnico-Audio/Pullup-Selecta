@@ -100,11 +100,12 @@ bool isTexturePad (int pad)
 
 struct Hit { int pad, idx; };
 
-std::vector<Hit> hits (const Pattern& p, bool texturesOnly, bool skipAnchors)
+std::vector<Hit> hits (const Pattern& p, bool texturesOnly, bool skipAnchors, uint32_t locked)
 {
     std::vector<Hit> v;
     for (int r = 0; r < kPads; ++r)
     {
+        if ((locked >> r) & 1u) continue; // locked lanes never change
         if (texturesOnly && ! isTexturePad (r)) continue;
         const int n = p.stepCount (r);
         for (auto& [i, s] : p.rows[(size_t) r].steps)
@@ -114,7 +115,7 @@ std::vector<Hit> hits (const Pattern& p, bool texturesOnly, bool skipAnchors)
 }
 } // namespace
 
-int mutatePattern (Pattern& p, uint32_t seed)
+int mutatePattern (Pattern& p, uint32_t seed, uint32_t lockedPads)
 {
     Rng rng (seed * 2654435761u + 0x5bd1e995u);
     const int wanted = rng.range (3, 5);
@@ -125,7 +126,7 @@ int mutatePattern (Pattern& p, uint32_t seed)
         const int op = rng.range (0, 12); // weighted: velocity 0-2, ghost 3-5, chance 6-7, shift 8-9, thin 10, ratchet 11, kick 12
         if (op <= 2) // nudge a velocity
         {
-            auto v = hits (p, false, true);
+            auto v = hits (p, false, true, lockedPads);
             if (v.empty()) continue;
             auto& h = v[(size_t) rng.range (0, (int) v.size() - 1)];
             auto& s = p.rows[(size_t) h.pad].steps[h.idx];
@@ -135,7 +136,7 @@ int mutatePattern (Pattern& p, uint32_t seed)
         }
         else if (op <= 5) // add a ghost next to an existing texture hit
         {
-            auto v = hits (p, true, false);
+            auto v = hits (p, true, false, lockedPads);
             if (v.empty()) continue;
             const auto& h = v[(size_t) rng.range (0, (int) v.size() - 1)];
             const int target = h.idx + (rng.chance (50) ? 1 : -1);
@@ -148,7 +149,7 @@ int mutatePattern (Pattern& p, uint32_t seed)
         }
         else if (op <= 7) // give a texture hit a chance to drop out
         {
-            auto v = hits (p, true, true);
+            auto v = hits (p, true, true, lockedPads);
             if (v.empty()) continue;
             const auto& h = v[(size_t) rng.range (0, (int) v.size() - 1)];
             auto& st = p.rows[(size_t) h.pad].steps[h.idx];
@@ -158,7 +159,7 @@ int mutatePattern (Pattern& p, uint32_t seed)
         }
         else if (op <= 9) // move a texture hit by one step
         {
-            auto v = hits (p, true, true);
+            auto v = hits (p, true, true, lockedPads);
             if (v.empty()) continue;
             const auto& h = v[(size_t) rng.range (0, (int) v.size() - 1)];
             auto& row = p.rows[(size_t) h.pad];
@@ -172,7 +173,7 @@ int mutatePattern (Pattern& p, uint32_t seed)
         }
         else if (op == 10) // thin out a busy texture row
         {
-            auto v = hits (p, true, true);
+            auto v = hits (p, true, true, lockedPads);
             if (v.empty()) continue;
             const auto& h = v[(size_t) rng.range (0, (int) v.size() - 1)];
             if (p.rows[(size_t) h.pad].steps.size() < 5) continue; // only rows with plenty going on
@@ -181,7 +182,7 @@ int mutatePattern (Pattern& p, uint32_t seed)
         }
         else if (op == 11) // a small roll on a hat
         {
-            auto v = hits (p, true, true);
+            auto v = hits (p, true, true, lockedPads);
             std::vector<Hit> hats;
             for (auto& h : v) if (h.pad == Pad::ClosedHat || h.pad == Pad::Shaker) hats.push_back (h);
             if (hats.empty()) continue;
@@ -194,6 +195,7 @@ int mutatePattern (Pattern& p, uint32_t seed)
         else // move an off-beat kick by one 16th (rare: kicks define the style)
         {
             if (! rng.chance (40)) continue;
+            if ((lockedPads >> Pad::Kick) & 1u) continue;
             auto& row = p.rows[Pad::Kick];
             std::vector<int> offbeat;
             for (auto& [i, s] : row.steps)

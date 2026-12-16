@@ -391,6 +391,16 @@ static void testPatternTools()
     CHECK (totalChanges > runs * 2);
     Pattern m1 = base, m2 = base;
     mutatePattern (m1, 7); mutatePattern (m2, 7);
+    // Locked lanes never change
+    for (size_t pi = 0; pi < presets().size(); pi += 3)
+        for (uint32_t seed = 1; seed < 20; ++seed)
+        {
+            Pattern a = presets()[pi].pattern, b = a;
+            const uint32_t lock = 0xFFFFu & ~((1u << Pad::Kick) | (1u << Pad::Snare)); // only kick and snare may move
+            mutatePattern (b, seed, lock);
+            for (int r = 0; r < kPads; ++r)
+                if ((lock >> r) & 1u) CHECK (a.rows[(size_t) r].steps.size() == b.rows[(size_t) r].steps.size());
+        }
     CHECK (samePattern (m1, m2));   // same seed, same result
     CHECK (! samePattern (m1, base));
 }

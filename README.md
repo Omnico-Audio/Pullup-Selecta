@@ -43,6 +43,7 @@ To cut a release, bump `project(PullupSelecta VERSION x.y.0)` in `CMakeLists.txt
 
 ## Editing in the plugin
 
+- Each lane has **‹ ›** (other sounds for that pad from the core recording), **L** (lock the lane against Mutate), **M** and **S**. Space plays and stops; the arrow keys change preset. Shared with Nodal Selecta.
 - Click a step to turn it on or off. **Click and drag a hit up or down** to change its velocity (Shift for fine steps); louder hits are drawn larger and brighter. **Right-click** (or Alt-click) a step to select it and open the Step tab.
 - With a step selected, turning Tune, Start, Decay, Cutoff, Resonance or Drive on the Pad tab **locks** that value to the step. The knob label turns gold, and the step shows a dot.
 - Click a pad name to select it and hear it.

@@ -105,7 +105,7 @@ void SelectaLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& 
 void SelectaLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool over, bool down)
 {
     const bool hex = (bool) b.getProperties()["hex"], bare = hex || (bool) b.getProperties()["bare"];
-    juce::Colour c = b.getToggleState() ? (hex ? Col::bg : Col::gold) : ((bool) b.getProperties()["strong"] ? Col::ink : Col::ink2);
+    juce::Colour c = b.getToggleState() ? (hex ? Col::bg : Col::gold) : ((bool) b.getProperties()["strong"] ? Col::ink : Col::mute);
     if (! b.getToggleState() && hex) c = b.findColour (juce::TextButton::textColourOffId);
     if (over && ! b.getToggleState()) c = Col::ink;
     if (down) c = Col::gold2;
@@ -153,7 +153,7 @@ void SelectaLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label&
 {
     l.setBounds (8, 1, box.getWidth() - 28, box.getHeight() - 2);
     l.setFont (getComboBoxFont (box));
-    l.setColour (juce::Label::textColourId, Col::ink2);
+    l.setColour (juce::Label::textColourId, Col::ink);
 }
 
 void SelectaLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float minPos, float maxPos,
@@ -164,10 +164,13 @@ void SelectaLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int 
     {
         // Macro bars: a 6 px track with a brass fill
         auto r = juce::Rectangle<float> ((float) x, y + h * 0.5f - 3.f, (float) w, 6.f);
+        // Same as Nodal Selecta's macros: rounded 6 px track, accent fill, thin ink thumb
         g.setColour (Col::track);
-        g.fillRect (r);
+        g.fillRoundedRectangle (r, 3.f);
         g.setColour (Col::gold);
-        g.fillRect (r.withWidth (juce::jmax (0.f, pos - (float) x)));
+        g.fillRoundedRectangle (r.withWidth (juce::jmax (0.f, pos - (float) x)), 3.f);
+        g.setColour (s.isMouseButtonDown() ? Col::gold2 : Col::ink);
+        g.fillRect (juce::Rectangle<float> (2.f, 14.f).withCentre ({ pos, r.getCentreY() }));
         return;
     }
     if (st != juce::Slider::LinearBar) { LookAndFeel_V4::drawLinearSlider (g, x, y, w, h, pos, minPos, maxPos, st, s); return; }
@@ -222,6 +225,24 @@ GridView::GridView (PullupSelectaEditor& e) : ed (e)
         soloB[(size_t) r].getProperties().set ("bare", true);
         soloB[(size_t) r].setButtonText ("S");
         muteB[(size_t) r].onClick = [this, r] { ed.proc.edit ([&] { ed.proc.sampler.params[(size_t) r].mute = muteB[(size_t) r].getToggleState(); }); };
+        // Lane buttons in Nodal Selecta's order: previous / next sound, Lock, Mute, Solo
+        prevB[(size_t) r].setButtonText (juce::String::fromUTF8 ("\xe2\x80\xb9"));
+        nextB[(size_t) r].setButtonText (juce::String::fromUTF8 ("\xe2\x80\xba"));
+        lockB[(size_t) r].setButtonText ("L");
+        prevB[(size_t) r].setTooltip ("Previous sound for this pad from the core recording");
+        nextB[(size_t) r].setTooltip ("Next sound for this pad from the core recording");
+        lockB[(size_t) r].setTooltip ("Lock this lane: Mutate leaves it alone");
+        muteB[(size_t) r].setTooltip ("Mute");
+        soloB[(size_t) r].setTooltip ("Solo");
+        for (auto* b : { &prevB[(size_t) r], &nextB[(size_t) r], &lockB[(size_t) r] })
+        {
+            b->getProperties().set ("bare", true);
+            addAndMakeVisible (b);
+        }
+        lockB[(size_t) r].setClickingTogglesState (true);
+        lockB[(size_t) r].onClick = [this, r] { ed.proc.edit ([&] { ed.proc.sampler.params[(size_t) r].lockMutate = lockB[(size_t) r].getToggleState(); }); repaint(); };
+        prevB[(size_t) r].onClick = [this, r] { ed.stepCoreFor (r, -1); };
+        nextB[(size_t) r].onClick = [this, r] { ed.stepCoreFor (r, +1); };
         soloB[(size_t) r].onClick = [this, r] { ed.proc.edit ([&] { ed.proc.sampler.params[(size_t) r].solo = soloB[(size_t) r].getToggleState(); }); };
     }
 }
@@ -231,7 +252,12 @@ void GridView::refreshControls()
     for (int r = 0; r < kPads; ++r)
     {
         const bool shown = r < 8 || ed.bankBOpen;
-        res[(size_t) r].setVisible (shown); muteB[(size_t) r].setVisible (shown); soloB[(size_t) r].setVisible (shown);
+        for (juce::Component* c : { (juce::Component*) &res[(size_t) r], (juce::Component*) &muteB[(size_t) r], (juce::Component*) &soloB[(size_t) r],
+                                    (juce::Component*) &prevB[(size_t) r], (juce::Component*) &nextB[(size_t) r], (juce::Component*) &lockB[(size_t) r] })
+            c->setVisible (shown);
+        lockB[(size_t) r].setToggleState (ed.proc.sampler.params[(size_t) r].lockMutate, juce::dontSendNotification);
+        prevB[(size_t) r].setEnabled (ed.proc.core != nullptr);
+        nextB[(size_t) r].setEnabled (ed.proc.core != nullptr);
         res[(size_t) r].setSelectedId ((int) ed.pattern().rows[(size_t) r].res + 1, juce::dontSendNotification);
         muteB[(size_t) r].setToggleState (ed.proc.sampler.params[(size_t) r].mute, juce::dontSendNotification);
         soloB[(size_t) r].setToggleState (ed.proc.sampler.params[(size_t) r].solo, juce::dontSendNotification);
@@ -244,9 +270,9 @@ void GridView::resized()
     for (int r = 0; r < kPads; ++r)
     {
         const int y = rowTop (r) + (rowH - 24) / 2;
-        res[(size_t) r].setBounds (nameW, y, resW - 8, 24);
-        muteB[(size_t) r].setBounds (nameW + resW, y, 25, 24);
-        soloB[(size_t) r].setBounds (nameW + resW + 29, y, 25, 24);
+        res[(size_t) r].setBounds (nameW, y, resW - 6, 24);
+        int x = nameW + resW;
+        for (auto* b : { &prevB[(size_t) r], &nextB[(size_t) r], &lockB[(size_t) r], &muteB[(size_t) r], &soloB[(size_t) r] }) { b->setBounds (x, y, 18, 24); x += 19; }
     }
 }
 
@@ -385,9 +411,9 @@ void GridView::paintStatic (juce::Graphics& g)
     }
     g.setFont (juce::FontOptions (Col::mono(), 10.5f, juce::Font::plain));
     g.setColour (Col::mute);
-    g.drawText ("BANK_A / PADS 1-8", 12, 4, 220, 16, juce::Justification::centredLeft);
+    g.drawText ("BANK A " + dot1 + " PADS 1-8", 12, 4, 220, 16, juce::Justification::centredLeft);
     if (ed.bankBOpen)
-        g.drawText ("[-] BANK_B / PADS 9-16 / click to fold", 12, rowTop (8) - headH + 6, 420, 16, juce::Justification::centredLeft);
+        g.drawText ("BANK B " + dot1 + " PADS 9-16 " + dot1 + " click to fold", 12, rowTop (8) - headH + 6, 420, 16, juce::Justification::centredLeft);
 
     for (int r = 0; r < rows; ++r)
     {
@@ -704,6 +730,12 @@ void PullupSelectaEditor::buildTopBar()
     followT.setToggleState (true, juce::dontSendNotification);
     mutateB.getProperties().set ("strong", true);
     fillB.getProperties().set ("strong", true);
+    writeB.getProperties().set ("strong", true);
+    addAndMakeVisible (statusView);
+    statusView.note = "Press [ PLAY ] or Space. Arrow keys change preset.";
+    message.setVisible (false); // messages show on the status line
+    prevPreset.setButtonText (juce::String::fromUTF8 ("\xe2\x80\xb9"));
+    nextPreset.setButtonText (juce::String::fromUTF8 ("\xe2\x80\xba"));
     presetInfo.setColour (juce::Label::textColourId, Col::mute);
     presetInfo.setFont (juce::FontOptions (12.f));
     addAndMakeVisible (presetInfo);
@@ -1055,8 +1087,10 @@ void PullupSelectaEditor::showPresetContextMenu()
 bool PullupSelectaEditor::keyPressed (const juce::KeyPress& k)
 {
     // Up and down step through the factory presets, wherever you last clicked in the window.
-    if (k == juce::KeyPress::upKey)   { stepPreset (-1); return true; }
-    if (k == juce::KeyPress::downKey) { stepPreset (+1); return true; }
+    // Same keys as Nodal Selecta: Space plays and stops, the arrow keys change preset
+    if (k == juce::KeyPress::upKey || k == juce::KeyPress::leftKey)    { stepPreset (-1); return true; }
+    if (k == juce::KeyPress::downKey || k == juce::KeyPress::rightKey) { stepPreset (+1); return true; }
+    if (k == juce::KeyPress::spaceKey) { playB.triggerClick(); return true; }
     return false;
 }
 
@@ -1091,11 +1125,14 @@ void PullupSelectaEditor::autoBankB()
 
 void PullupSelectaEditor::mutate()
 {
-    int n = 0;
-    proc.edit ([&] { n = mutatePattern (pattern(), (uint32_t) juce::Random::getSystemRandom().nextInt()); });
+    int n = 0, locked = 0;
+    uint32_t mask = 0;
+    for (int r = 0; r < kPads; ++r) if (proc.sampler.params[(size_t) r].lockMutate) { mask |= 1u << r; ++locked; }
+    proc.edit ([&] { n = mutatePattern (pattern(), (uint32_t) juce::Random::getSystemRandom().nextInt(), mask); });
     selStep = -1;
     refreshAll();
-    showMessage ("Mutated: " + juce::String (n) + " small changes. The kick on the beat and the backbeat stay put. Write to keep it.");
+    showMessage ("Mutated: " + juce::String (n) + " small changes" + (locked > 0 ? " (" + juce::String (locked) + " locked lane" + (locked > 1 ? "s" : "") + " left alone)" : juce::String())
+                 + ". The kick on the beat and the backbeat stay put. Write to keep it.");
 }
 
 PullupSelectaEditor::Knob* PullupSelectaEditor::addKnob (std::vector<std::unique_ptr<Knob>>& group, const juce::String& name, double lo, double hi, double step, double mid)
@@ -1365,6 +1402,16 @@ void PullupSelectaEditor::buildPanel()
     coreFillAB.onClick = [fill] { fill (1, "Bank A (pads 1-8)"); };
     coreFillBB.onClick = [fill] { fill (2, "Bank B (pads 9-16)"); };
     for (auto* b : { &coreLoadB, &coreReB, &corePrevB, &coreNextB, &coreRetakeB, &coreFillAllB, &coreFillAB, &coreFillBB }) addChildComponent (*b);
+    for (int i = 0; i < (int) coreChips.size(); ++i)
+    {
+        // Numbered choices for the selected pad, like Nodal Selecta's slice chips
+        auto& c = coreChips[(size_t) i];
+        c.setButtonText (juce::String (i + 1));
+        c.getProperties().set ("hex", true); // bare text, accent block when it's the current choice
+        c.setTooltip ("Choice " + juce::String (i + 1) + " for this pad");
+        c.onClick = [this, i] { showMessage (proc.setCoreChoice (selPad, i)); refreshAll(); };
+        addChildComponent (c);
+    }
 
     setTab (0);
 }
@@ -1376,6 +1423,7 @@ void PullupSelectaEditor::setTab (int t)
     for (auto* c : std::initializer_list<juce::Component*> { &coreMap, &coreInfo, &corePadInfo, &coreSensL, &coreVarL, &coreSens, &coreVar, &coreLoadB, &coreReB,
                                                             &corePrevB, &coreNextB, &coreRetakeB, &coreFillAllB, &coreFillAB, &coreFillBB })
         c->setVisible (t == 3);
+    for (auto& c : coreChips) c.setVisible (t == 3 && soundOpen);
     for (auto& k : padKnobs) { k->s.setVisible (t == 0); k->l.setVisible (t == 0); }
     for (auto& k : stepKnobs) { k->s.setVisible (t == 1 && selStep >= 0); k->l.setVisible (t == 1 && selStep >= 0); }
     for (auto& k : mixKnobs) { k->s.setVisible (t == 2); k->l.setVisible (t == 2); }
@@ -1396,6 +1444,7 @@ void PullupSelectaEditor::setTab (int t)
                                                                 &coreMap, &coreInfo, &corePadInfo, &coreSensL, &coreVarL, &coreSens, &coreVar, &coreLoadB, &coreReB,
                                                                 &corePrevB, &coreNextB, &coreRetakeB, &coreFillAllB, &coreFillAB, &coreFillBB })
             c->setVisible (false);
+        for (auto& c : coreChips) c.setVisible (false);
     }
     else { for (auto& b : tabs) b.setVisible (true); panelTitle.setVisible (true); }
     resized();
@@ -1523,6 +1572,37 @@ void PullupSelectaEditor::showMessage (const juce::String& m)
 {
     message.setText (m, juce::dontSendNotification);
     messageTicks = 30 * 5;
+    statusView.note = m;
+    statusView.repaint();
+}
+
+void StatusView::paint (juce::Graphics& g)
+{
+    // Like Nodal Selecta's status line: LABEL value pairs, then the latest message
+    float x = 0;
+    const juce::Font key (juce::FontOptions (Col::mono(), 11.f, juce::Font::plain)), val (juce::FontOptions (Col::mono(), 11.f, juce::Font::bold));
+    for (auto& [k, v] : items)
+    {
+        g.setFont (key); g.setColour (Col::mute);
+        g.drawText (k, juce::Rectangle<float> (x, 0, 200, (float) getHeight()), juce::Justification::centredLeft);
+        x += juce::GlyphArrangement::getStringWidth (key, k) + 6;
+        g.setFont (val); g.setColour (Col::ink);
+        g.drawText (v, juce::Rectangle<float> (x, 0, 200, (float) getHeight()), juce::Justification::centredLeft);
+        x += juce::GlyphArrangement::getStringWidth (val, v) + 18;
+    }
+    g.setFont (key); g.setColour (Col::ink2);
+    g.drawText (note, juce::Rectangle<float> (x, 0, (float) getWidth() - x, (float) getHeight()), juce::Justification::centredLeft, true);
+}
+
+void PullupSelectaEditor::stepCoreFor (int pad, int delta)
+{
+    // The lane's previous / next buttons: other sounds for this pad from the core recording
+    if (! proc.core) { showMessage ("Load a long recording in Sound > Core to choose other sounds for this pad."); return; }
+    const auto msg = proc.padFromCore[(size_t) pad] ? proc.stepCoreAlternative (pad, delta) : proc.applyCorePad (pad);
+    selPad = pad;
+    selStep = -1;
+    refreshAll();
+    showMessage (msg.isNotEmpty() ? msg : "Pad " + juce::String (pad + 1) + ": " + proc.coreSliceLabel (proc.core->getResult().kit[(size_t) pad].sliceIndex()) + ".");
 }
 
 void PullupSelectaEditor::filesDropped (const juce::StringArray& paths, int x, int y)
@@ -1577,7 +1657,8 @@ void PullupSelectaEditor::timerCallback()
 {
     const bool host = proc.hostIsPlaying.load();
     const bool playing = host || proc.internalPlaying.load();
-    playB.setButtonText (proc.internalPlaying.load() ? "Stop" : "Play");
+    playB.setButtonText (proc.internalPlaying.load() ? " STOP " : " PLAY ");
+    playB.setToggleState (proc.internalPlaying.load(), juce::dontSendNotification);
     hostL.setText (host ? "Synced to host" : (proc.internalPlaying.load() ? "Internal clock" : "Stopped"), juce::dontSendNotification);
 
     if (! focusGrabbed && isShowing()) { focusGrabbed = true; grabKeyboardFocus(); } // so the arrow keys work straight away
@@ -1621,7 +1702,25 @@ void PullupSelectaEditor::timerCallback()
     }
     wasFillPlaying = fp;
 
-    if (messageTicks > 0 && --messageTicks == 0) message.setText ({}, juce::dontSendNotification);
+    if (messageTicks > 0 && --messageTicks == 0) { message.setText ({}, juce::dontSendNotification); statusView.note = {}; statusView.repaint(); }
+    if (nameCheck % 6 == 3)
+    {
+        // Live readouts on the status line
+        const auto& P = pattern();
+        int hits = 0;
+        for (int r = 0; r < kPads; ++r) for (auto& [i, st] : P.rows[(size_t) r].steps) if (i < P.stepCount (r)) ++hits;
+        const int ph = proc.sequencer.playhead[0].load();
+        const int per = kTicksBar / resTicks (P.rows[0].res);
+        decltype (statusView.items) items {
+            { "BAR", juce::String (ph >= 0 ? ph / per + 1 : 1) + "/" + juce::String ((P.length16 + 15) / 16) },
+            { "STEP", ph >= 0 ? juce::String (ph % per + 1) : juce::String ("-") },
+            { "HITS", juce::String (hits) } };
+        int locked = 0;
+        for (auto& p : proc.sampler.params) locked += p.lockMutate ? 1 : 0;
+        if (locked > 0) items.push_back ({ "LOCKED", juce::String (locked) });
+        if (proc.core) items.push_back ({ "CORE", proc.core->getSourceFile().getFileNameWithoutExtension().substring (0, 24) });
+        if (items != statusView.items) { statusView.items = items; statusView.repaint(); }
+    }
     if (playing) grid.repaint();
 }
 
@@ -1679,7 +1778,7 @@ void PullupSelectaEditor::paint (juce::Graphics& g)
 
 int PullupSelectaEditor::desiredHeight() const
 {
-    return 116 + 8 + grid.heightFor (bankBOpen) + 4 + 28 + 10 + (soundOpen ? 12 + drawerH : 0) + 16 + 52 + 16;
+    return 132 + 8 + grid.heightFor (bankBOpen) + 4 + 28 + 10 + (soundOpen ? 12 + drawerH : 0) + 16 + 52 + 16;
 }
 
 void PullupSelectaEditor::resized()
@@ -1709,34 +1808,37 @@ void PullupSelectaEditor::resized()
     lengthBox.setBounds (rx - 106, y1, 106, 30); rx -= 112;
     hostL.setBounds (juce::jmax (x + 6, rx - 110), y1, juce::jmax (0, juce::jmin (110, rx - x - 6)), 30);
 
-    // Row 2: presets, fills, groove
+    // Row 2, in Nodal Selecta's order: < preset >, the preset's description, then the actions
     const int y2 = 72;
     prevPreset.setBounds (16, y2, 32, 32);
     presetBox.setBounds (52, y2, 200, 32);
     nextPreset.setBounds (256, y2, 32, 32);
-    writeB.setBounds (294, y2, 60, 32);
-    mutateB.setBounds (360, y2, 72, 32);
-    feelT.setBounds (438, y2, 136, 32);
     int r2 = W - 16;
-    reseedB.setBounds (r2 - 66, y2, 66, 32); r2 -= 72;
-    grooveBox.setBounds (r2 - 124, y2, 124, 32); r2 -= 130;
-    autoFillBox.setBounds (r2 - 120, y2, 120, 32); r2 -= 126;
-    fillBox.setBounds (r2 - 166, y2, 166, 32); r2 -= 172;
-    fillB.setBounds (r2 - 52, y2, 52, 32); r2 -= 58;
-    presetInfo.setBounds (582, y2 + 8, juce::jmax (0, r2 - 582), 16); // one line, trimmed with "..."
+    auto place = [&r2, y2] (juce::Component& c, int w) { c.setBounds (r2 - w, y2, w, 32); r2 -= w + 6; };
+    place (reseedB, 66);
+    place (grooveBox, 112);
+    place (autoFillBox, 112);
+    place (fillBox, 150);
+    place (fillB, 52);
+    place (feelT, 130);
+    place (mutateB, 72);
+    place (writeB, 60);
+    presetInfo.setBounds (296, y2 + 8, juce::jmax (0, r2 - 296), 16);
+    statusView.setBounds (18, 110, W - 36, 16);
 
     // Grid card with its footer
     const int gh = grid.heightFor (bankBOpen);
-    grid.setBounds (24, 124, W - 48, gh);
+    grid.setBounds (24, 140, W - 48, gh);
     const int fy = grid.getBottom() + 4;
     bankBB.setButtonText (juce::String::fromUTF8 (bankBOpen ? "\xe2\x88\x92  Bank B" : "+  Bank B") + dot1 + "pads 9-16" + (bankBOpen ? juce::String() : dot1 + "click to show"));
-    bankBB.setBounds (28, fy, 224, 26);
+    // Footer: the key on the left (as in Nodal Selecta), Bank B and Sound on the right
+    legendL.setJustificationType (juce::Justification::centredLeft);
+    legendL.setBounds (28, fy, juce::jmax (0, W - 32 - 470 - 28), 26);
+    bankBB.setBounds (W - 32 - 466, fy, 236, 26);
     soundB.setButtonText (juce::String::fromUTF8 (soundOpen ? "\xe2\x96\xbe  Sound" : "\xe2\x96\xb8  Sound") + dot1 + juce::String (proc.sampler.params[(size_t) selPad].name));
     soundB.setToggleState (soundOpen, juce::dontSendNotification);
-    soundB.setBounds (258, fy, 220, 26);
-    legendL.setBounds (W - 32 - 640, fy, 640, 26);
-    message.setBounds (486, fy, juce::jmax (0, W - 32 - 640 - 492), 26);
-    gridCard = { 16, 116, W - 32, fy + 26 + 10 - 116 };
+    soundB.setBounds (W - 32 - 224, fy, 224, 26);
+    gridCard = { 16, 132, W - 32, fy + 26 + 10 - 132 };
 
     // Sound drawer
     int y = gridCard.getBottom() + 12;
@@ -1836,7 +1938,9 @@ void PullupSelectaEditor::layoutPanel (juce::Rectangle<int> r)
         coreFillBB.setBounds (row3.removeFromRight (96)); row3.removeFromRight (4);
         coreFillAB.setBounds (row3.removeFromRight (96)); row3.removeFromRight (4);
         coreFillAllB.setBounds (row3.removeFromRight (90)); row3.removeFromRight (14);
-        corePrevB.setBounds (row3.removeFromLeft (30)); row3.removeFromLeft (4);
+        corePrevB.setBounds (row3.removeFromLeft (30)); row3.removeFromLeft (2);
+        for (auto& c : coreChips) c.setBounds (row3.removeFromLeft (22));
+        row3.removeFromLeft (2);
         coreNextB.setBounds (row3.removeFromLeft (30)); row3.removeFromLeft (6);
         coreRetakeB.setBounds (row3.removeFromLeft (104)); row3.removeFromLeft (10);
         corePadInfo.setBounds (row3);
@@ -1912,25 +2016,36 @@ void CoreMapView::paint (juce::Graphics& g)
     chipRects.clear();
 
     auto& proc = ed.proc;
-    if (! proc.core)
+    if (! proc.core || proc.isCoreAnalysing())
     {
+        // Nodal Selecta's drop zone: a dashed box you can drop onto or click, with a thin progress line
+        g.setColour (Col::bg);
+        g.fillRect (a);
+        const float dash[] { 4.f, 3.f };
+        g.setColour (Col::beatDot);
+        for (auto ln : { juce::Line<float> (a.getTopLeft(), a.getTopRight()), juce::Line<float> (a.getTopRight(), a.getBottomRight()),
+                         juce::Line<float> (a.getBottomRight(), a.getBottomLeft()), juce::Line<float> (a.getBottomLeft(), a.getTopLeft()) })
+            g.drawDashedLine (ln, dash, 2, 1.f);
+        auto t = a.reduced (16, 12);
         g.setFont (juce::FontOptions (Col::mono(), 12.f, juce::Font::plain));
         if (proc.isCoreAnalysing())
         {
-            auto bar = a.reduced (20, a.getHeight() / 2 - 6);
-            g.setColour (Col::off);
-            g.fillRoundedRectangle (bar, 4.f);
+            g.setColour (Col::ink);
+            g.drawText (proc.coreStage(), t.removeFromTop (20), juce::Justification::centredLeft);
+            auto bar = juce::Rectangle<float> (a.getX() + 16, a.getBottom() - 14, a.getWidth() - 32, 2);
+            g.setColour (Col::track);
+            g.fillRect (bar);
             g.setColour (Col::gold);
-            g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * juce::jlimit (0.f, 1.f, proc.coreProgress.load())), 4.f);
-            g.setColour (Col::mute);
-            g.drawText ("Finding every sound in the recording...", a.withTrimmedBottom (a.getHeight() / 2 + 10), juce::Justification::centredBottom);
+            g.fillRect (bar.withWidth (bar.getWidth() * juce::jlimit (0.f, 1.f, proc.coreProgress.load())));
         }
         else
         {
+            g.setColour (Col::ink);
+            g.drawText ("[+] Drop a long recording", t.removeFromTop (20), juce::Justification::centredLeft);
             g.setColour (Col::mute);
-            g.drawFittedText ("Drop a long recording here or anywhere on the plugin (a walk in the woods, washing up, a bath...), or click Load recording. "
-                              "Every sound in it is found and sorted into Kick, Snare, Hat, Rim, Tom/Bell, Shaker, Tone and Texture, ready to fill the pads.",
-                              a.reduced (16, 8).toNearestInt(), juce::Justification::centred, 3);
+            g.drawFittedText ("WAV, AIFF, MP3, FLAC or OGG up to about 30 minutes, or click to choose a file. Every sound in it is found and sorted into "
+                              "Kick, Snare, Hat, Rim, Tom/Bell, Shaker, Tone and Texture, ready to fill the pads.",
+                              t.toNearestInt(), juce::Justification::topLeft, 3);
         }
         return;
     }
@@ -2028,6 +2143,7 @@ void CoreMapView::mouseMove (const juce::MouseEvent& e)
 
 void CoreMapView::mouseDown (const juce::MouseEvent& e)
 {
+    if (! ed.proc.core && ! ed.proc.isCoreAnalysing()) { ed.chooseCoreRecording(); return; } // the empty drop zone is a button too
     pressed = -1; scrolling = dragging = false;
     for (int t = 0; t < (int) chipRects.size(); ++t)
         if (chipRects[(size_t) t].contains (e.position)) { filter = filter == t ? -1 : t; repaint(); return; }
@@ -2150,6 +2266,15 @@ void PullupSelectaEditor::refreshCoreStrip()
                                      + juce::String ((int) k.candidates.size()) + dot1 + "picked as " + role, juce::dontSendNotification);
         else
             corePadInfo.setText (padName + " isn't from the recording. " + juce::String::fromUTF8 ("\xe2\x96\xb6") + " loads its best " + role + ".", juce::dontSendNotification);
+    }
+    {
+        const int n = has ? (int) proc.core->getResult().kit[(size_t) selPad].candidates.size() : 0;
+        const int cur = has && proc.padFromCore[(size_t) selPad] ? proc.core->getResult().kit[(size_t) selPad].selected : -1;
+        for (int i = 0; i < (int) coreChips.size(); ++i)
+        {
+            coreChips[(size_t) i].setEnabled (i < n && ! busy);
+            coreChips[(size_t) i].setToggleState (i == cur, juce::dontSendNotification);
+        }
     }
     coreMap.repaint();
 }
