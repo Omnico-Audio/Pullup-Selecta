@@ -4,6 +4,14 @@ Each version installs as its own plugin, named with its version (for example **P
 
 Downloads: the repo's **Releases** page has a zip for each version, containing the VST3 and the standalone app.
 
+## 1.11 — MIDI out
+
+Plugin name `Pullup Selecta 1.11` · plugin code `Ps1b` · bundle ID `com.omnicoaudio.pullupselecta.v1-11`
+
+- **MIDI out, so your DAW can record the pattern.** Every hit Pullup Selecta plays is also sent out as a MIDI note on channel 1, with the same note map as MIDI input: pad 1 (Kick) = C1 (36) up to pad 16 = D#2 (51). The note velocity is the hit's velocity after groove, humanize and accents. Notes end at half a step, or at the step's gate length on gated pads. Pads you play live from a MIDI keyboard are sent out too. Stopping the DAW ends every note, so nothing hangs.
+- **[MIDI out]** in the top bar turns it on (the default) or off.
+- **Live MIDI velocity:** pads played from a keyboard now use the velocity you play instead of a fixed 110.
+
 ## 1.10 — new logo
 
 Plugin name `Pullup Selecta 1.10` · plugin code `Ps1a` · bundle ID `com.omnicoaudio.pullupselecta.v1-10`

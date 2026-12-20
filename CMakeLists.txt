@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 # Every release bumps the minor version (1.1 -> 1.2). Each major.minor version becomes a separate plugin
 # ("Pullup Selecta 1.2") with its own plugin code and bundle ID, so versions install and load side by side.
 # The patch number (1.2.0 -> 1.2.1) is for rebuilds of the same version and replaces it in place.
-project(PullupSelecta VERSION 1.10.0 LANGUAGES C CXX)
+project(PullupSelecta VERSION 1.11.0 LANGUAGES C CXX)
 
 set(PS_VERSION_SHORT "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}")
 set(PS_PRODUCT_NAME "Pullup Selecta ${PS_VERSION_SHORT}")
@@ -102,7 +102,7 @@ juce_add_plugin(PullupSelecta
         PLUGIN_NAME "${PS_PRODUCT_NAME}"
         IS_SYNTH TRUE
         NEEDS_MIDI_INPUT TRUE
-        NEEDS_MIDI_OUTPUT FALSE
+        NEEDS_MIDI_OUTPUT TRUE
         IS_MIDI_EFFECT FALSE
         EDITOR_WANTS_KEYBOARD_FOCUS TRUE
         COPY_PLUGIN_AFTER_BUILD TRUE

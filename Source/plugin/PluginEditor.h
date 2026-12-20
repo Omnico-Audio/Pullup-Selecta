@@ -235,12 +235,12 @@ private:
     std::array<juce::TextButton, ps::kSlots> slots;
     std::array<juce::TextButton, 4> pages;
     juce::ComboBox lengthBox, grooveBox, presetBox, fillBox, autoFillBox;
-    juce::ToggleButton feelT { "Tempo & swing" }, compT { "Bus comp" }, followT { "Follow bar" };
+    juce::ToggleButton feelT { "Tempo & swing" }, compT { "Bus comp" }, followT { "Follow bar" }, midiT { "MIDI out" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> grooveAmtA, humanizeA, skipA, masterA;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> grooveA, fillA, autoFillA;
     int lastFillShown = -1;
     bool wasFillPlaying = false;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> compA;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> compA, midiA;
 
     GridView grid { *this };
     WaveView wave { *this };

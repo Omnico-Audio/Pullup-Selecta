@@ -333,6 +333,41 @@ int main()
         v.setPlayHead (nullptr);
     }
 
+    // MIDI out: the pattern's hits come out as notes C1 and up, each with a note-off; stopping ends them all
+    {
+        PullupSelectaProcessor q;
+        q.prepareToPlay (48000, 512);
+        q.loadPreset (ps::findPreset ("2-step garage"), true);
+        q.internalPlaying = true;
+        juce::AudioBuffer<float> b (2, 512);
+        int ons = 0, offs = 0, kicks = 0;
+        std::array<int, 128> open {};
+        for (int blk = 0; blk < 400; ++blk) // about 4 s
+        {
+            juce::MidiBuffer m;
+            q.processBlock (b, m);
+            for (const auto meta : m)
+            {
+                const auto msg = meta.getMessage();
+                CHECK (meta.samplePosition >= 0 && meta.samplePosition < 512);
+                CHECK (msg.getChannel() == 1 && msg.getNoteNumber() >= 36 && msg.getNoteNumber() <= 51);
+                if (msg.isNoteOn()) { ++ons; ++open[(size_t) msg.getNoteNumber()]; if (msg.getNoteNumber() == 36) ++kicks; }
+                if (msg.isNoteOff()) { ++offs; --open[(size_t) msg.getNoteNumber()]; }
+            }
+        }
+        CHECK (ons > 20 && kicks >= 4);
+        q.internalPlaying = false;
+        { juce::MidiBuffer m; q.processBlock (b, m); for (const auto meta : m) if (meta.getMessage().isNoteOff()) { ++offs; --open[(size_t) meta.getMessage().getNoteNumber()]; } }
+        CHECK (ons == offs);
+        for (int v : open) CHECK (v == 0);
+        // Off switch: no notes
+        auto* prm = q.params.getParameter ("midiOut"); prm->setValueNotifyingHost (0.f);
+        q.internalPlaying = true;
+        int extra = 0;
+        for (int blk = 0; blk < 100; ++blk) { juce::MidiBuffer m; q.processBlock (b, m); extra += m.getNumEvents(); }
+        CHECK (extra == 0);
+    }
+
     tmp.deleteFile();
     std::printf ("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

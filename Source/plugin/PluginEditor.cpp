@@ -861,6 +861,9 @@ void PullupSelectaEditor::buildTopBar()
     }
     compA = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.params, "busComp", compT);
     addAndMakeVisible (compT);
+    midiA = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.params, "midiOut", midiT);
+    midiT.setTooltip ("Send every hit out as a MIDI note (pad 1 = C1 ... pad 16 = D#2, channel 1), so your DAW can record the pattern on a MIDI track");
+    addAndMakeVisible (midiT);
 }
 
 // Menu IDs: factory presets 1..N, Init and the user actions in the 9000s, user presets from 10000.
@@ -1842,7 +1845,8 @@ void PullupSelectaEditor::resized()
         for (auto& b : rateB) { const int w = 12 + 7 * b.getButtonText().length(); b.setBounds (x, y1, w, 30); x += w + 1; }
     }
     int rx = W - 30;
-    compT.setBounds (rx - 106, y1, 106, 30); rx -= 116;
+    compT.setBounds (rx - 106, y1, 106, 30); rx -= 110;
+    midiT.setBounds (rx - 100, y1, 100, 30); rx -= 110;
     for (int i = (int) slots.size() - 1; i >= 0; --i) { slots[(size_t) i].setBounds (rx - 32, y1 - 1, 32, 32); rx -= 34; }
     patternL.setBounds (rx - 64, y1, 60, 30);
 

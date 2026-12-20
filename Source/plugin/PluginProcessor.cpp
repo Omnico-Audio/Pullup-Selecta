@@ -7,7 +7,7 @@ using namespace ps;
 namespace ID
 {
 static const juce::String master = "master", groove = "groove", grooveAmount = "grooveAmount", humanize = "humanize",
-                          skip = "skip", fill = "fill", busComp = "busComp", rate = "rate",
+                          skip = "skip", fill = "fill", busComp = "busComp", rate = "rate", midiOut = "midiOut",
                           fillChoice = "fillChoice", autoFill = "autoFill";
 }
 
@@ -30,6 +30,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PullupSelectaProcessor::crea
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ID::autoFill, 1 }, "Auto fill",
                                                          juce::StringArray { "Auto fill: off", "Auto fill: every 4 bars", "Auto fill: every 8 bars", "Auto fill: every 16 bars" }, 0));
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { ID::busComp, 1 }, "Bus compressor", true));
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { ID::midiOut, 1 }, "MIDI out", true));
     // Rate: play at the DAW's tempo times a ratio, phase-locked to the DAW's bars (as in Nodal Selecta)
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ID::rate, 1 }, "Rate (x DAW tempo)", PullupSelectaProcessor::rateNames(), 2));
     return { p.begin(), p.end() };
@@ -81,7 +82,8 @@ void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     buffer.clear();
 
     // MIDI: C1-D#2 trigger pads, C3-G3 queue patterns, C4 arms a fill.
-    std::array<std::pair<int, int>, 128> midiHits {}; // offset, pad; fixed size so the audio thread never allocates
+    struct LiveHit { int offset, pad; float velocity; };
+    std::array<LiveHit, 128> midiHits {}; // fixed size so the audio thread never allocates
     size_t numHits = 0;
     for (const auto meta : midi)
     {
@@ -89,7 +91,7 @@ void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         const int note = m.getNoteNumber();
         if (m.isNoteOn())
         {
-            if (note >= 36 && note <= 51 && numHits < midiHits.size()) midiHits[numHits++] = { meta.samplePosition, note - 36 };
+            if (note >= 36 && note <= 51 && numHits < midiHits.size()) midiHits[numHits++] = { meta.samplePosition, note - 36, (float) m.getVelocity() };
             else if (note >= 60 && note <= 67) sequencer.selectSlot (note - 60, false);
             else if (note == 72) midiArm = true;
         }
@@ -160,9 +162,8 @@ void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
 
         for (size_t h = 0; h < numHits; ++h)
         {
-            const auto [off, pad] = midiHits[h];
-            TriggerEvent e; e.pad = pad; e.velocity = 110;
-            sampler.trigger (e, off);
+            TriggerEvent e; e.pad = midiHits[h].pad; e.velocity = juce::jlimit (1.f, 127.f, midiHits[h].velocity);
+            sampler.trigger (e, midiHits[h].offset);
         }
         {
             const juce::ScopedTryLock al (auditionLock);
@@ -176,6 +177,51 @@ void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     sampler.render (L, R, n);
     renderPreview (L, R, n);
     if (R == L) buffer.applyGain (0.5f);
+
+    // MIDI out: every hit as a note (pad 1 = C1 ... pad 16 = D#2, channel 1), so the DAW can record it
+    midi.clear();
+    const bool sendMidi = params.getRawParameterValue (ID::midiOut)->load() > 0.5f;
+    {
+        const bool running = t.playing && sendMidi; // stopping, or switching MIDI out off, ends every note at once
+        // Note-offs due in this block (or all of them, if playback just stopped)
+        for (int i = 0; i < numPendingOffs;)
+        {
+            auto& o = pendingOffs[(size_t) i];
+            const int64_t at = o.when - midiClock;
+            if (! running || at < n)
+            {
+                midi.addEvent (juce::MidiMessage::noteOff (1, 36 + o.pad), (int) juce::jlimit<int64_t> (0, n - 1, running ? at : 0));
+                o = pendingOffs[(size_t) --numPendingOffs];
+            }
+            else ++i;
+        }
+        auto noteOn = [&] (int pad, float vel, int offset, double lengthSec)
+        {
+            // A new hit on a pad still sounding ends the previous note first
+            for (int i = 0; i < numPendingOffs; ++i)
+                if (pendingOffs[(size_t) i].pad == pad)
+                {
+                    midi.addEvent (juce::MidiMessage::noteOff (1, 36 + pad), offset);
+                    pendingOffs[(size_t) i] = pendingOffs[(size_t) --numPendingOffs];
+                    break;
+                }
+            midi.addEvent (juce::MidiMessage::noteOn (1, 36 + pad, (juce::uint8) juce::jlimit (1, 127, juce::roundToInt (vel))), offset);
+            if (numPendingOffs < (int) pendingOffs.size())
+                pendingOffs[(size_t) numPendingOffs++] = { midiClock + offset + juce::jmax<int64_t> (1, (int64_t) (lengthSec * currentSampleRate)), pad };
+        };
+        if (running)
+            for (auto& e : blockEvents)
+            {
+                const auto& pp = sampler.params[(size_t) e.ev.pad];
+                const double stepLen = e.ev.stepSeconds > 0 ? e.ev.stepSeconds : 0.1;
+                const double len = pp.gated && e.ev.hasStep ? stepLen * e.ev.step.gate / 100.0 : stepLen * 0.5; // gated pads keep their gate length
+                noteOn (e.ev.pad, e.ev.velocity, juce::jlimit (0, n - 1, e.offset), juce::jmax (0.01, len));
+            }
+        if (sendMidi)
+            for (size_t h = 0; h < numHits; ++h)
+                noteOn (midiHits[h].pad, midiHits[h].velocity, juce::jlimit (0, n - 1, midiHits[h].offset), 0.1);
+    }
+    midiClock += n;
 }
 
 void PullupSelectaProcessor::audition (int pad)

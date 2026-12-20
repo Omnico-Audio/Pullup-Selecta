@@ -60,7 +60,12 @@ public:
     std::atomic<bool> internalPlaying { false };
     std::atomic<double> internalBpm { 132.0 };
     std::atomic<bool> hostIsPlaying { false };
-    std::atomic<double> effectiveBpm { 132.0 };  // the tempo Pullup is actually playing at (DAW tempo x Rate)
+    std::atomic<double> effectiveBpm { 132.0 };
+    // MIDI out: note-offs still to send (fixed size; audio thread only)
+    struct PendingOff { int64_t when; int pad; };
+    std::array<PendingOff, 256> pendingOffs {};
+    int numPendingOffs = 0;
+    int64_t midiClock = 0;  // the tempo Pullup is actually playing at (DAW tempo x Rate)
     static juce::StringArray rateNames();
     static double rateMultiplier (int index);
     bool isStandalone() const { return wrapperType == wrapperType_Standalone || wrapperType == wrapperType_Undefined; } // Undefined = tests and tools
