@@ -4,6 +4,24 @@ Each version installs as its own plugin, named with its version (for example **P
 
 Downloads: the repo's **Releases** page has a zip for each version, containing the VST3 and the standalone app.
 
+## 1.12 — Nodal-style Kit, Fit to role, drop anywhere
+
+Plugin name `Pullup Selecta 1.12` · plugin code `Ps1c` · bundle ID `com.omnicoaudio.pullupselecta.v1-12`
+
+- **Drop a recording anywhere.** A recording longer than 30 seconds, dropped anywhere on the plugin, is analysed and fills all 16 pads straight away, as in Nodal Selecta. Shorter files still load onto the pad they're dropped on.
+- **Kit tab, as in Nodal Selecta.** The header has [Synth kit] and [From recording] (where the pads' sounds come from), Load recording, Analyse again, [Bank A]/[Bank B], [Fit to role] and the SPAN, SENSITIVITY and VARIETY bars. Below are the drop zone, a status line and the map of the recording, then one row per pad of the chosen bank:
+  - click its name to hear it
+  - choices 1-8 from the recording (1 = best match)
+  - its type: click to pick it again as another type
+  - TUNE, DECAY, LEVEL and PAN bars: drag, Shift for fine, double-click to reset
+- **Fit to role** (on by default) shapes each sound from a recording toward its pad's role, following the level-matching spec from Sample Chopper:
+  - **Filter.** Kick: high-pass 25 Hz, low-pass 3 kHz, +3 dB at 80 Hz. Snare and clap: high-pass 90 Hz, +2 dB at 220 Hz, low-pass 11 kHz. Hats: high-pass 2.2 kHz. Rim: high-pass 250 Hz, +3 dB at 1.6 kHz, low-pass 9 kHz. Toms, block and conga: high-pass 60 Hz, low-pass 9 kHz. Shaker and ride: high-pass 1.2 kHz, low-pass 14 kHz. Cowbell: high-pass 150 Hz, low-pass 10 kHz. Crash and textures: 80 Hz to 6 kHz, 8 dB down so they sit behind the kit.
+  - **Level.** Each sound goes to its spectral-slope target, with **SPAN** (0-60 dB, default 24) setting how far the brightest sounds sit under the lowest.
+  - **Compression.** 3:1 from 8 dB under the sound's peak (3 ms attack, 80 ms release), so the loudest moments come down a little and the attack stays. Nothing peaks above -1 dBFS.
+  - Turning it off gives the plain level match used before.
+- **Less memory.** Each sound taken from a recording keeps at most 3.5 seconds, or 10 seconds for textures, ending with a short fade.
+- **Kick colour** is now `#F4FF7A`.
+
 ## 1.11 — MIDI out
 
 Plugin name `Pullup Selecta 1.11` · plugin code `Ps1b` · bundle ID `com.omnicoaudio.pullupselecta.v1-11`

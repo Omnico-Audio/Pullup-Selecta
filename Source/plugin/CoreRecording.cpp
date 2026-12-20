@@ -131,10 +131,31 @@ juce::String PullupSelectaProcessor::applyCorePad (int pad)
     const int idx = core->getResult().kit.size() > (size_t) pad ? core->getResult().kit[(size_t) pad].sliceIndex() : -1;
     if (idx < 0) return "Nothing in the recording suits pad " + juce::String (pad + 1) + ".";
 
-    auto a = core->renderSlot (pad);
+    // Raw slice first; Fit to role (or the plain level match) is applied below
+    chopper::LevelSettings raw;
+    raw.mode = chopper::LevelSettings::Mode::Off;
+    raw.rumbleFilter = false;
+    auto a = core->renderSlot (pad, raw);
     if (! a.isValid())
         return core->getSourceFile().existsAsFile() ? "Couldn't read " + core->getSourceFile().getFileName() + "."
                                                     : core->getSourceFile().getFileName() + " has moved or been deleted, so its sounds can't be loaded. Load it again to use it.";
+    {
+        // Memory: keep at most 3.5 s per sound (10 s for textures), ending with a short fade
+        const auto role = core->getResult().kit[(size_t) pad].role;
+        const int maxN = (int) (a.sampleRate * (role == SoundType::Texture ? 10.0 : 3.5));
+        if (a.buffer.getNumSamples() > maxN)
+        {
+            a.buffer.setSize (a.buffer.getNumChannels(), maxN, true);
+            const int fade = juce::jmin (maxN, (int) (a.sampleRate * 0.008));
+            for (int c = 0; c < a.buffer.getNumChannels(); ++c) a.buffer.applyGainRamp (c, maxN - fade, fade, 1.f, 0.f);
+        }
+        if (coreFitToRole) fitToRole (a.buffer, a.sampleRate, role, coreSpanDb);
+        else
+        {
+            chopper::LevelSettings ls; // the plain spectral-slope level match, as before Fit to role
+            chopper::LevelMatcher::process (a.buffer.getArrayOfWritePointers(), a.buffer.getNumChannels(), a.buffer.getNumSamples(), a.sampleRate, ls, role);
+        }
+    }
     SampleData d;
     d.sampleRate = a.sampleRate;
     const int n = a.buffer.getNumSamples();
@@ -239,6 +260,102 @@ void PullupSelectaProcessor::auditionCoreSlice (int sliceIndex)
     // Keep the last few alive here so the audio thread never frees one.
     previewKeep2 = previewKeep;
     previewKeep = c;
+}
+
+void PullupSelectaProcessor::useSynthKit()
+{
+    for (int p = 0; p < kPads; ++p) restorePlaceholder (p);
+}
+
+namespace
+{
+    // RBJ biquad, applied offline
+    struct Biquad
+    {
+        double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
+        static Biquad make (int type, double f, double q, double gainDb, double sr)
+        {
+            Biquad o;
+            const double w = 2 * juce::MathConstants<double>::pi * juce::jlimit (10.0, sr * 0.45, f) / sr, cw = std::cos (w), sw = std::sin (w);
+            const double A = std::pow (10.0, gainDb / 40.0), al = sw / (2 * q);
+            double b0, b1, b2, a0, a1, a2;
+            switch (type)
+            {
+                case 0: b0 = (1 + cw) / 2; b1 = -(1 + cw); b2 = (1 + cw) / 2; a0 = 1 + al; a1 = -2 * cw; a2 = 1 - al; break;      // high-pass
+                case 1: b0 = (1 - cw) / 2; b1 = 1 - cw; b2 = (1 - cw) / 2; a0 = 1 + al; a1 = -2 * cw; a2 = 1 - al; break;          // low-pass
+                case 2: b0 = 1 + al * A; b1 = -2 * cw; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * cw; a2 = 1 - al / A; break;   // peak
+                default: { const double s2 = 2 * std::sqrt (A) * al;                                                              // low shelf
+                    b0 = A * ((A + 1) - (A - 1) * cw + s2); b1 = 2 * A * ((A - 1) - (A + 1) * cw); b2 = A * ((A + 1) - (A - 1) * cw - s2);
+                    a0 = (A + 1) + (A - 1) * cw + s2; a1 = -2 * ((A - 1) + (A + 1) * cw); a2 = (A + 1) + (A - 1) * cw - s2; }
+            }
+            o.b0 = b0 / a0; o.b1 = b1 / a0; o.b2 = b2 / a0; o.a1 = a1 / a0; o.a2 = a2 / a0;
+            return o;
+        }
+        void run (float* x, int n) const
+        {
+            double z1 = 0, z2 = 0;
+            for (int i = 0; i < n; ++i)
+            {
+                const double in = x[i], out = b0 * in + z1;
+                z1 = b1 * in - a1 * out + z2;
+                z2 = b2 * in - a2 * out;
+                x[i] = (float) out;
+            }
+        }
+    };
+}
+
+juce::String PullupSelectaProcessor::fitToRole (juce::AudioBuffer<float>& b, double sr, SoundType role, float spanDb)
+{
+    // 1. Filter toward the role (never lower than the level matcher's rumble high-pass for the type)
+    std::vector<Biquad> f;
+    juce::String desc;
+    const double q = 0.707;
+    switch (role)
+    {
+        case SoundType::LowHit:   f = { Biquad::make (0, 25, q, 0, sr), Biquad::make (1, 3000, q, 0, sr), Biquad::make (3, 80, q, 3, sr) }; desc = "HP 25 Hz, LP 3 kHz, +3 dB at 80 Hz"; break;
+        case SoundType::MidHit:   f = { Biquad::make (0, 90, q, 0, sr), Biquad::make (2, 220, 1.0, 2, sr), Biquad::make (1, 11000, q, 0, sr) }; desc = "HP 90 Hz, +2 dB at 220 Hz, LP 11 kHz"; break;
+        case SoundType::HighHit:  f = { Biquad::make (0, 2200, q, 0, sr) }; desc = "HP 2.2 kHz"; break;
+        case SoundType::Click:    f = { Biquad::make (0, 250, q, 0, sr), Biquad::make (2, 1600, 1.2, 3, sr), Biquad::make (1, 9000, q, 0, sr) }; desc = "HP 250 Hz, +3 dB at 1.6 kHz, LP 9 kHz"; break;
+        case SoundType::TonalHit: f = { Biquad::make (0, 60, q, 0, sr), Biquad::make (1, 9000, q, 0, sr) }; desc = "HP 60 Hz, LP 9 kHz"; break;
+        case SoundType::Shaker:   f = { Biquad::make (0, 1200, q, 0, sr), Biquad::make (1, 14000, q, 0, sr) }; desc = "HP 1.2 kHz, LP 14 kHz"; break;
+        case SoundType::Tone:     f = { Biquad::make (0, 150, q, 0, sr), Biquad::make (1, 10000, q, 0, sr) }; desc = "HP 150 Hz, LP 10 kHz"; break;
+        case SoundType::Texture:  f = { Biquad::make (0, 80, q, 0, sr), Biquad::make (1, 6000, q, 0, sr) }; desc = "80 Hz to 6 kHz"; break;
+        default: break;
+    }
+    const int n = b.getNumSamples(), nc = b.getNumChannels();
+    for (int c = 0; c < nc; ++c) for (auto& bq : f) bq.run (b.getWritePointer (c), n);
+
+    // 2. Gain staging: spectral-slope target with the chosen span (no extra rumble filter: done above)
+    chopper::LevelSettings ls;
+    ls.spanDb = spanDb;
+    ls.rumbleFilter = false;
+    auto rep = chopper::LevelMatcher::process (b.getArrayOfWritePointers(), nc, n, sr, ls, role);
+    if (role == SoundType::Texture) b.applyGain (juce::Decibels::decibelsToGain (-8.f));   // sits behind the kit
+    if (role == SoundType::TonalHit) b.applyGain (juce::Decibels::decibelsToGain (-3.f));
+
+    // 3. Gentle compression: 3:1 from 8 dB under the peak, 3 ms attack, 80 ms release, then a -1 dBFS ceiling
+    float peak = 0;
+    for (int c = 0; c < nc; ++c) peak = juce::jmax (peak, b.getMagnitude (c, 0, n));
+    if (peak > 1e-6f)
+    {
+        const float thr = peak * juce::Decibels::decibelsToGain (-8.f), ratio = 3.f;
+        const float att = std::exp (-1.f / (float) (0.003 * sr)), rel = std::exp (-1.f / (float) (0.080 * sr));
+        float env = 0;
+        for (int i = 0; i < n; ++i)
+        {
+            float x = 0;
+            for (int c = 0; c < nc; ++c) x = juce::jmax (x, std::abs (b.getSample (c, i)));
+            env = x > env ? att * env + (1 - att) * x : rel * env + (1 - rel) * x;
+            const float g = env > thr ? std::pow (thr / env, 1.f - 1.f / ratio) : 1.f;
+            for (int c = 0; c < nc; ++c) b.setSample (c, i, b.getSample (c, i) * g);
+        }
+        float p2 = 0;
+        for (int c = 0; c < nc; ++c) p2 = juce::jmax (p2, b.getMagnitude (c, 0, n));
+        const float ceiling = juce::Decibels::decibelsToGain (-1.f);
+        if (p2 > ceiling) b.applyGain (ceiling / p2);
+    }
+    return desc + ", level target " + juce::String (rep.targetRmsDb, 1) + " dB RMS, 3:1 from 8 dB under the peak";
 }
 
 void PullupSelectaProcessor::clearCore()

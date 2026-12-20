@@ -11,7 +11,7 @@ const juce::Colour bg { 0xff070807 }, panel { 0xff0d0e0b }, off { 0xff1a1b17 }, 
 inline juce::Colour row (int pad)
 {
     static const juce::Colour c[] {
-        juce::Colour (0xfff09a86), juce::Colour (0xffebb487), juce::Colour (0xffd9c27a), juce::Colour (0xffb7c784),
+        juce::Colour (0xfff4ff7a), juce::Colour (0xffebb487), juce::Colour (0xffd9c27a), juce::Colour (0xffb7c784),
         juce::Colour (0xff93d8ca), juce::Colour (0xff93b6dd), juce::Colour (0xffaecda4), juce::Colour (0xffdda7b8),
         // Bank B: the same family, shifted a little
         juce::Colour (0xffe8a598), juce::Colour (0xffe3c09a), juce::Colour (0xffcfc48e), juce::Colour (0xffa9c99a),
@@ -20,7 +20,7 @@ inline juce::Colour row (int pad)
 }
 inline juce::Colour soundType (int t) // core recording: Kick, Snare, Hat, Rim, Tom/Bell, Shaker, Tone, Texture
 {
-    static const juce::Colour c[] { juce::Colour (0xfff09a86), juce::Colour (0xffebb487), juce::Colour (0xff93d8ca), juce::Colour (0xffd9c27a),
+    static const juce::Colour c[] { juce::Colour (0xfff4ff7a), juce::Colour (0xffebb487), juce::Colour (0xff93d8ca), juce::Colour (0xffd9c27a),
                                     juce::Colour (0xffc4b5dc), juce::Colour (0xffaecda4), juce::Colour (0xffdda7b8), juce::Colour (0xff93b6dd) };
     return c[juce::jlimit (0, 7, t)];
 }
@@ -134,6 +134,30 @@ private:
     int sliceAt (juce::Point<float>) const;
     double xToFrac (float x) const;
     float fracToX (double f) const;
+};
+
+/** A thin horizontal value control, as in Nodal Selecta's kit: label and value above a rounded track.
+    Drag left/right (or up/down), Shift for fine, double-click to reset, scroll to nudge. */
+class ParamBar : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    ParamBar (juce::String label, juce::NormalisableRange<double> range, double resetValue, std::function<juce::String (double)> fmt, bool bipolar = false);
+    std::function<double()> get;
+    std::function<void (double)> set;
+    std::function<void()> commit; // called when a gesture ends (for changes that are slow to apply)
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override { dragging = false; if (commit) commit(); repaint(); }
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+private:
+    juce::String label;
+    juce::NormalisableRange<double> range;
+    double reset;
+    std::function<juce::String (double)> fmt;
+    bool bipolar, dragging = false;
+    double startNorm = 0;
 };
 
 /** One line of live readouts under the preset row (BAR, STEP, HITS...), then the latest message. */
@@ -264,9 +288,25 @@ private:
     std::array<juce::TextButton, 10> rateB;
     juce::TextButton macrosTabB { "Macros" }, kitTabB { "Kit" };
     int bottomTab = 0;
-    static constexpr int kitH = 250;
+    static constexpr int kitH = 26 + 6 + 30 + 22 + 74 + 26 + 8 * 30 + 20;
     juce::Rectangle<int> bottomTabArea, dropArea;
     void setBottomTab (int t);
+    // Kit tab rows, one per pad of the chosen bank: choices from the recording, type, Tune, Decay, Level, Pan
+    struct KitRow
+    {
+        std::array<juce::TextButton, 8> chips;
+        juce::TextButton typeB;
+        std::array<std::unique_ptr<ParamBar>, 4> bars;
+    };
+    std::array<KitRow, 8> kitRows;
+    int kitBank = 0;
+    juce::TextButton synthKitB { "Synth kit" }, recKitB { "From recording" }, kitBankAB { "Bank A" }, kitBankBB { "Bank B" };
+    juce::ToggleButton fitT { "Fit to role" };
+    std::unique_ptr<ParamBar> spanBar, sensBar, varBar;
+    juce::Rectangle<int> kitRowsArea;
+    void refreshKitRows();
+    void showRetakeMenuFor (int pad, juce::Component& target);
+    static constexpr int kitRowH = 30;
     void layoutKit (juce::Rectangle<int>);
     juce::Label presetInfo, legendL;
     std::array<juce::Rectangle<int>, 4> macroCards;

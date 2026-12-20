@@ -293,6 +293,33 @@ int main()
             CHECK (d.padFromCore[0] && d.core && d.core->getResult().kit[15].role == chopper::SoundType::Click);
             CHECK (d.core && d.stepCoreAlternative (0, 1).startsWith ("Pad 1"));
 
+            // Kit sounds are capped at 3.5 s (10 s for textures) and Fit to role keeps peaks under -1 dBFS
+            for (int pad = 0; pad < 16; ++pad)
+                if (c.padFromCore[(size_t) pad] && c.sampler.samples[(size_t) pad])
+                {
+                    const auto& d = c.sampler.samples[(size_t) pad]->original;
+                    const bool tex = c.core->getResult().kit[(size_t) pad].role == chopper::SoundType::Texture;
+                    CHECK (d.seconds() <= (tex ? 10.0 : 3.5) + 1e-6);
+                    float pk = 0; for (float v : d.left) pk = std::max (pk, std::abs (v));
+                    CHECK (pk <= juce::Decibels::decibelsToGain (-0.9f));
+                }
+            {
+                // A hat fitted to its role loses its low end: a 100 Hz tone drops far more than an 8 kHz one
+                juce::AudioBuffer<float> lo (1, 48000), hi (1, 48000);
+                for (int i = 0; i < 48000; ++i) { lo.setSample (0, i, 0.5f * (float) std::sin (2 * juce::MathConstants<double>::pi * 100 * i / 48000.0));
+                                                  hi.setSample (0, i, 0.5f * (float) std::sin (2 * juce::MathConstants<double>::pi * 8000 * i / 48000.0)); }
+                juce::AudioBuffer<float> both (1, 48000);
+                both.copyFrom (0, 0, lo, 0, 0, 48000); both.addFrom (0, 0, hi, 0, 0, 48000);
+                PullupSelectaProcessor::fitToRole (both, 48000, chopper::SoundType::HighHit, 24.f);
+                // correlate with each tone to measure what's left of it
+                double cl = 0, ch = 0;
+                for (int i = 24000; i < 48000; ++i) { cl += both.getSample (0, i) * lo.getSample (0, i); ch += both.getSample (0, i) * hi.getSample (0, i); }
+                CHECK (std::abs (cl) * 20 < std::abs (ch));
+            }
+            c.useSynthKit();
+            CHECK (std::none_of (c.padFromCore.begin(), c.padFromCore.end(), [] (bool b) { return b; }));
+            c.buildKitFromCore (0);
+
             // A normal sample on a pad is no longer a core pad
             c.restorePlaceholder (2);
             CHECK (! c.padFromCore[2]);

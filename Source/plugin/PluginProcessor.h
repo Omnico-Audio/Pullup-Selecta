@@ -112,6 +112,12 @@ public:
     std::shared_ptr<chopper::ChopperSession> core;         // the finished analysis, or null
     std::array<bool, ps::kPads> padFromCore {};             // this pad's sound came from the core recording
     float coreSensitivity = 0.5f, coreVariety = 0.6f;
+    bool coreFitToRole = true;   // filter, level and compress each recorded sound toward its pad's role
+    float coreSpanDb = 24.f;     // level span from the lowest to the highest band (the level matcher's Low-High span)
+    /** Puts the built-in synth kit back on every pad. */
+    void useSynthKit();
+    /** Fit to role (in place): role filter, spectral-slope level and gentle compression; returns a one-line summary. */
+    static juce::String fitToRole (juce::AudioBuffer<float>& b, double sr, chopper::SoundType role, float spanDb);
 
     /** What each pad asks the core recording for (Kick pad -> low hit, C.Hat -> high hit, and so on). */
     static std::vector<chopper::SoundType> corePadRoles();

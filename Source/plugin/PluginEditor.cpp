@@ -752,6 +752,81 @@ void PullupSelectaEditor::buildTopBar()
         kitTabB.setTooltip ("Build a kit from a long recording: drop one in, then fill the pads from it");
         addAndMakeVisible (macrosTabB);
         addAndMakeVisible (kitTabB);
+
+        // Kit header, as in Nodal Selecta: where the sounds come from, the recording, the bank shown, Fit to role
+        synthKitB.setTooltip ("Use the built-in synth kit on every pad");
+        recKitB.setTooltip ("Fill every pad with the best match for its role from the loaded recording");
+        synthKitB.onClick = [this] { confirm ("Use the synth kit on all 16 pads?", "This replaces the sounds on every pad. Patterns and pad settings stay as they are.", "Use synth kit",
+                                              [this] { proc.useSynthKit(); showMessage ("All 16 pads use the synth kit."); refreshAll(); }); };
+        recKitB.onClick = [this]
+        {
+            if (! proc.core) { showMessage ("Drop a long recording on the plugin, or use Load recording, first."); return; }
+            confirm ("Fill all 16 pads from the recording?", "This replaces the sounds on every pad. Patterns and pad settings stay as they are.", "Fill",
+                     [this] { showMessage (proc.buildKitFromCore (0)); refreshAll(); });
+        };
+        kitBankAB.onClick = [this] { kitBank = 0; refreshKitRows(); repaint(); };
+        kitBankBB.onClick = [this] { kitBank = 1; refreshKitRows(); repaint(); };
+        fitT.setTooltip ("Filter, level and gently compress each recorded sound toward its pad's role, so kicks sound like kicks and hats like hats. Off: the plain level match.");
+        fitT.onClick = [this]
+        {
+            proc.coreFitToRole = fitT.getToggleState();
+            int n = 0;
+            if (proc.core) for (int p = 0; p < kPads; ++p) if (proc.padFromCore[(size_t) p] && proc.applyCorePad (p).isEmpty()) ++n;
+            showMessage (juce::String ("Fit to role ") + (proc.coreFitToRole ? "on" : "off") + (n > 0 ? dot1 + juce::String (n) + " pads updated" : juce::String()));
+            refreshAll();
+        };
+        spanBar = std::make_unique<ParamBar> ("SPAN", juce::NormalisableRange<double> (0, 60, 1), 24, [] (double v) { return juce::String ((int) v) + " dB"; });
+        spanBar->get = [this] { return (double) proc.coreSpanDb; };
+        spanBar->set = [this] (double v) { proc.coreSpanDb = (float) v; };
+        spanBar->commit = [this] { if (proc.coreFitToRole && proc.core) { for (int p = 0; p < kPads; ++p) if (proc.padFromCore[(size_t) p]) proc.applyCorePad (p); refreshAll(); } };
+        spanBar->setTooltip ("How much quieter the brightest sounds sit than the lowest ones (Fit to role)");
+        sensBar = std::make_unique<ParamBar> ("SENSITIVITY", juce::NormalisableRange<double> (0, 1, 0.01), 0.5, [] (double v) { return juce::String (juce::roundToInt (v * 100)) + "%"; });
+        sensBar->get = [this] { return (double) proc.coreSensitivity; };
+        sensBar->set = [this] (double v) { proc.coreSensitivity = (float) v; };
+        sensBar->setTooltip ("Higher finds quieter and softer sounds. Applies when the recording is analysed (Analyse again).");
+        varBar = std::make_unique<ParamBar> ("VARIETY", juce::NormalisableRange<double> (0, 1, 0.01), 0.6, [] (double v) { return juce::String (juce::roundToInt (v * 100)) + "%"; });
+        varBar->get = [this] { return (double) proc.coreVariety; };
+        varBar->set = [this] (double v) { proc.coreVariety = (float) v; };
+        varBar->setTooltip ("Higher keeps the pads from sounding alike. Applies the next time pads are filled.");
+        for (auto* c : std::initializer_list<juce::Component*> { &synthKitB, &recKitB, &kitBankAB, &kitBankBB, &fitT, spanBar.get(), sensBar.get(), varBar.get() }) addChildComponent (c);
+
+        // One row per pad: choices 1-8, type, then Tune, Decay, Level and Pan
+        for (int i = 0; i < 8; ++i)
+        {
+            auto& row = kitRows[(size_t) i];
+            for (int c = 0; c < 8; ++c)
+            {
+                auto& ch = row.chips[(size_t) c];
+                ch.setButtonText (juce::String (c + 1));
+                ch.getProperties().set ("hex", true);
+                ch.setTooltip ("Choice " + juce::String (c + 1) + " from the recording (1 = best match)");
+                ch.onClick = [this, i, c] { const int pad = kitBank * 8 + i; selPad = pad; showMessage (proc.setCoreChoice (pad, c)); refreshAll(); };
+                addChildComponent (ch);
+            }
+            row.typeB.getProperties().set ("bare", true);
+            row.typeB.setTooltip ("The type this pad asks the recording for; click to pick it again as another type");
+            row.typeB.onClick = [this, i] { showRetakeMenuFor (kitBank * 8 + i, kitRows[(size_t) i].typeB); };
+            addChildComponent (row.typeB);
+            auto padOf = [this, i] { return (size_t) (kitBank * 8 + i); };
+            auto bar = [&] (int k, const char* l, juce::NormalisableRange<double> r, double rs, std::function<juce::String (double)> f, bool bi,
+                            std::function<double (const PadParams&)> gf, std::function<void (PadParams&, double)> sf)
+            {
+                auto b = std::make_unique<ParamBar> (l, r, rs, std::move (f), bi);
+                b->get = [this, padOf, gf] { return gf (proc.sampler.params[padOf()]); };
+                b->set = [this, padOf, sf] (double v) { proc.edit ([&] { sf (proc.sampler.params[padOf()], v); }); };
+                addChildComponent (*b);
+                row.bars[(size_t) k] = std::move (b);
+            };
+            juce::NormalisableRange<double> decayR (10, 4000); decayR.setSkewForCentre (400);
+            bar (0, "TUNE", { -24, 24, 0.1 }, 0, [] (double v) { return (v > 0 ? "+" : "") + juce::String (v, 1) + " st"; }, true,
+                 [] (const PadParams& p) { return (double) p.tune; }, [] (PadParams& p, double v) { p.tune = (float) v; });
+            bar (1, "DECAY", decayR, 600, [] (double v) { return juce::String ((int) v) + " ms"; }, false,
+                 [] (const PadParams& p) { return (double) p.decayMs; }, [] (PadParams& p, double v) { p.decayMs = (float) v; });
+            bar (2, "LEVEL", { 0, 1, 0.01 }, 0.8, [] (double v) { return juce::String (juce::roundToInt (v * 100)) + "%"; }, false,
+                 [] (const PadParams& p) { return (double) p.level; }, [] (PadParams& p, double v) { p.level = (float) v; });
+            bar (3, "PAN", { -1, 1, 0.01 }, 0, [] (double v) { return std::abs (v) < 0.01 ? juce::String ("C") : (v < 0 ? "L" : "R") + juce::String (juce::roundToInt (std::abs (v) * 100)); }, true,
+                 [] (const PadParams& p) { return (double) p.pan; }, [] (PadParams& p, double v) { p.pan = (float) v; });
+        }
     }
     statusView.note = "Press [ PLAY ] or Space. Arrow keys change preset.";
     message.setVisible (false); // messages show on the status line
@@ -1120,9 +1195,15 @@ bool PullupSelectaEditor::keyPressed (const juce::KeyPress& k)
 
 void PullupSelectaEditor::mouseDown (const juce::MouseEvent& e)
 {
-    grabKeyboardFocus();
+    if (proc.isStandalone() || e.eventComponent == this) grabKeyboardFocus();
     if (e.mods.isPopupMenu() && (e.eventComponent == &presetBox || presetBox.isParentOf (e.eventComponent)))
         showPresetContextMenu();
+    // Kit tab: click a pad's name to select it and hear it
+    if (bottomTab == 1 && e.eventComponent == this && kitRowsArea.contains (e.getPosition()) && e.x < kitRowsArea.getX() + 170)
+    {
+        selectPad (kitBank * 8 + (e.y - kitRowsArea.getY()) / kitRowH, true);
+        repaint (kitRowsArea);
+    }
 }
 
 void PullupSelectaEditor::setBankBOpen (bool open)
@@ -1629,32 +1710,17 @@ void PullupSelectaEditor::filesDropped (const juce::StringArray& paths, int x, i
     for (const auto& p : paths) items.add (juce::File (p));
     if (items.isEmpty()) return;
     // Drop on a row to start there. Several files dropped outside the rows fill the set from pad 1.
-    if (bottomTab == 1 && dropArea.expanded (0, 120).contains (x, y) && items.size() == 1) { startCoreAnalysis (items.getFirst(), false); return; }
+    if (bottomTab == 1 && dropArea.expanded (0, 120).contains (x, y) && items.size() == 1) { startCoreAnalysis (items.getFirst(), true); return; }
     const int r = grid.rowAt (y - grid.getY());
     const bool several = items.size() > 1 || items.getFirst().isDirectory();
     const int startPad = r >= 0 ? r : (several ? 0 : selPad);
 
-    // A single long recording can become the core recording instead of a one-pad sample.
+    // A single long recording, dropped anywhere, becomes the kit's recording straight away (as in Nodal Selecta)
     if (! several)
         if (std::unique_ptr<juce::AudioFormatReader> rd (proc.formats.createReaderFor (items.getFirst())); rd && rd->sampleRate > 0
             && rd->lengthInSamples > (juce::int64) (rd->sampleRate * 30.0))
         {
-            const auto f = items.getFirst();
-            const double mins = rd->lengthInSamples / rd->sampleRate / 60.0;
-            juce::AlertWindow::showAsync (juce::MessageBoxOptions()
-                                              .withIconType (juce::MessageBoxIconType::QuestionIcon)
-                                              .withTitle ("Use " + f.getFileName() + " as a core recording?")
-                                              .withMessage ("It's " + juce::String (mins, 1) + " minutes long. Pullup Selecta can find every sound in it, "
-                                                            "sort them by type and fill all 16 pads. Or load just its first 30 seconds onto pad " + juce::String (startPad + 1) + ".")
-                                              .withButton ("Build a kit from it", 1)
-                                              .withButton ("First 30 s on one pad", 2)
-                                              .withButton ("Cancel", 0)
-                                              .withAssociatedComponent (this),
-                                          [this, f, startPad, items] (int result)
-                                          {
-                                              if (result == 1) startCoreAnalysis (f, true);
-                                              else if (result == 2) loadFiles (startPad, items);
-                                          });
+            startCoreAnalysis (items.getFirst(), true);
             return;
         }
     loadFiles (startPad, items);
@@ -1777,6 +1843,24 @@ void PullupSelectaEditor::paint (juce::Graphics& g)
         g.drawText ("[+] Drop a long recording", dropArea.reduced (14, 0), juce::Justification::centredLeft);
         g.setColour (Col::mute);
         g.drawText (U8 ("\xc2\xb7 WAV, AIFF, FLAC, MP3 or OGG up to about 30 minutes, or use Load recording"), dropArea.reduced (14, 0).withTrimmedLeft (210), juce::Justification::centredLeft, true);
+        // Pad rows: colour, name; the column guide above them; the key below
+        g.setFont (juce::FontOptions (Col::mono(), 10.5f, juce::Font::plain));
+        g.setColour (Col::mute);
+        g.drawText (juce::String ("PADS ") + (kitBank == 0 ? "1-8" : "9-16") + dot1 + "CHOICES FROM THE RECORDING" + dot1 + "TYPE",
+                    kitRowsArea.getX(), kitRowsArea.getY() - 22, 600, 18, juce::Justification::centredLeft);
+        for (int i = 0; i < 8; ++i)
+        {
+            const int pad = kitBank * 8 + i, y = kitRowsArea.getY() + i * kitRowH;
+            g.setColour (Col::row (pad));
+            g.fillRect (kitRowsArea.getX() + 2, y + kitRowH / 2 - 3, 6, 6);
+            g.setColour (pad == selPad ? Col::ink : Col::ink2);
+            g.setFont (juce::FontOptions (Col::mono(), 12.5f, pad == selPad ? juce::Font::bold : juce::Font::plain));
+            g.drawText (juce::String (proc.sampler.params[(size_t) pad].name), kitRowsArea.getX() + 16, y, 150, kitRowH, juce::Justification::centredLeft, true);
+        }
+        g.setFont (juce::FontOptions (Col::mono(), 11.f, juce::Font::plain));
+        g.setColour (Col::mute);
+        g.drawText (U8 ("click a name = hear it \xc2\xb7 numbers = choices from the recording (1 = best match) \xc2\xb7 type = pick it again as another type \xc2\xb7 drag the bars, double-click to reset"),
+                    kitRowsArea.getX(), kitRowsArea.getBottom() + 2, kitRowsArea.getWidth(), 16, juce::Justification::centredLeft);
         if (proc.isCoreAnalysing())
         {
             auto bar = juce::Rectangle<float> ((float) dropArea.getX(), (float) dropArea.getBottom() - 2, (float) dropArea.getWidth(), 2.f);
@@ -1922,10 +2006,16 @@ void PullupSelectaEditor::setBottomTab (int t)
     bottomTab = t;
     macrosTabB.setToggleState (t == 0, juce::dontSendNotification);
     kitTabB.setToggleState (t == 1, juce::dontSendNotification);
-    for (auto* c : std::initializer_list<juce::Component*> { &coreMap, &coreInfo, &corePadInfo, &coreSensL, &coreVarL, &coreSens, &coreVar, &coreLoadB, &coreReB,
-                                                            &corePrevB, &coreNextB, &coreRetakeB, &coreFillAllB, &coreFillAB, &coreFillBB })
+    for (auto* c : std::initializer_list<juce::Component*> { &coreMap, &coreInfo, &coreLoadB, &coreReB, &synthKitB, &recKitB, &kitBankAB, &kitBankBB, &fitT,
+                                                            spanBar.get(), sensBar.get(), varBar.get() })
         c->setVisible (t == 1);
-    for (auto& c : coreChips) c.setVisible (t == 1);
+    for (auto& row : kitRows)
+    {
+        for (auto& c : row.chips) c.setVisible (t == 1);
+        row.typeB.setVisible (t == 1);
+        for (auto& b : row.bars) b->setVisible (t == 1);
+    }
+    refreshKitRows();
     setSize (getWidth(), juce::jlimit (600, 1400, desiredHeight()));
     resized();
     repaint();
@@ -1933,29 +2023,41 @@ void PullupSelectaEditor::setBottomTab (int t)
 
 void PullupSelectaEditor::layoutKit (juce::Rectangle<int> r)
 {
-    // Nodal Selecta's Kit layout: buttons and settings, the dashed drop zone, a status line, then the kit itself
+    // Nodal Selecta's Kit layout: source and recording buttons with settings, the dashed drop zone,
+    // a status line, the map of the recording, then a row per pad
     auto row1 = r.removeFromTop (26);
-    coreLoadB.setBounds (row1.removeFromLeft (150)); row1.removeFromLeft (6);
-    coreReB.setBounds (row1.removeFromLeft (130));
-    coreVar.setBounds (row1.removeFromRight (120).reduced (0, 2)); coreVarL.setBounds (row1.removeFromRight (64));
-    row1.removeFromRight (10);
-    coreSens.setBounds (row1.removeFromRight (120).reduced (0, 2)); coreSensL.setBounds (row1.removeFromRight (90));
+    synthKitB.setBounds (row1.removeFromLeft (96)); row1.removeFromLeft (2);
+    recKitB.setBounds (row1.removeFromLeft (140)); row1.removeFromLeft (8);
+    coreLoadB.setBounds (row1.removeFromLeft (140)); row1.removeFromLeft (2);
+    coreReB.setBounds (row1.removeFromLeft (120)); row1.removeFromLeft (8);
+    kitBankAB.setBounds (row1.removeFromLeft (66)); kitBankBB.setBounds (row1.removeFromLeft (66));
+    varBar->setBounds (row1.removeFromRight (120)); row1.removeFromRight (12);
+    sensBar->setBounds (row1.removeFromRight (120)); row1.removeFromRight (12);
+    spanBar->setBounds (row1.removeFromRight (120)); row1.removeFromRight (8);
+    fitT.setBounds (row1.removeFromRight (120));
     r.removeFromTop (6);
     dropArea = r.removeFromTop (30);
     coreInfo.setBounds (r.removeFromTop (22));
-    r.removeFromTop (2);
-    auto row3 = r.removeFromBottom (26);
-    r.removeFromBottom (6);
-    coreMap.setBounds (r);
-    coreFillBB.setBounds (row3.removeFromRight (110)); row3.removeFromRight (4);
-    coreFillAB.setBounds (row3.removeFromRight (110)); row3.removeFromRight (4);
-    coreFillAllB.setBounds (row3.removeFromRight (100)); row3.removeFromRight (14);
-    corePrevB.setBounds (row3.removeFromLeft (30)); row3.removeFromLeft (2);
-    for (auto& c : coreChips) c.setBounds (row3.removeFromLeft (22));
-    row3.removeFromLeft (2);
-    coreNextB.setBounds (row3.removeFromLeft (30)); row3.removeFromLeft (6);
-    coreRetakeB.setBounds (row3.removeFromLeft (116)); row3.removeFromLeft (10);
-    corePadInfo.setBounds (row3);
+    coreMap.setBounds (r.removeFromTop (74));
+    r.removeFromTop (26);
+    kitRowsArea = r.removeFromTop (8 * kitRowH);
+    for (int i = 0; i < 8; ++i)
+    {
+        auto row = kitRowsArea.withY (kitRowsArea.getY() + i * kitRowH).withHeight (kitRowH);
+        row.removeFromLeft (170);
+        auto& kr = kitRows[(size_t) i];
+        for (auto& c : kr.chips) c.setBounds (row.removeFromLeft (24).reduced (0, 3));
+        row.removeFromLeft (10);
+        kr.typeB.setBounds (row.removeFromLeft (110).reduced (0, 2));
+        row.removeFromLeft (14);
+        const int bw = (row.getWidth() - 3 * 16) / 4;
+        for (auto& b : kr.bars) { b->setBounds (row.removeFromLeft (bw).withTrimmedTop (1)); row.removeFromLeft (16); }
+    }
+    // Old Core-tab controls replaced by the rows above
+    for (auto* c : std::initializer_list<juce::Component*> { &corePadInfo, &coreSensL, &coreVarL, &coreSens, &coreVar, &corePrevB, &coreNextB,
+                                                            &coreRetakeB, &coreFillAllB, &coreFillAB, &coreFillBB })
+        c->setVisible (false);
+    for (auto& c : coreChips) c.setVisible (false);
 }
 
 void PullupSelectaEditor::setSoundOpen (bool open)
@@ -2330,6 +2432,7 @@ void PullupSelectaEditor::refreshCoreStrip()
         }
     }
     coreMap.repaint();
+    refreshKitRows();
 }
 
 void PullupSelectaEditor::showRetakeMenu()
@@ -2344,6 +2447,108 @@ void PullupSelectaEditor::showRetakeMenu()
     {
         if (id <= 0) return;
         showMessage (proc.retakeAs (selPad, (chopper::SoundType) (id - 1)));
+        refreshAll();
+    });
+}
+
+//==============================================================================
+ParamBar::ParamBar (juce::String l, juce::NormalisableRange<double> r, double rs, std::function<juce::String (double)> f, bool bi)
+    : label (std::move (l)), range (r), reset (rs), fmt (std::move (f)), bipolar (bi)
+{
+    setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+}
+
+void ParamBar::paint (juce::Graphics& g)
+{
+    const double v = get ? get() : reset;
+    auto b = getLocalBounds();
+    g.setFont (juce::FontOptions (Col::mono(), 10.f, juce::Font::plain));
+    g.setColour (Col::mute);
+    g.drawText (label, b.removeFromTop (14), juce::Justification::centredLeft);
+    g.setColour (isEnabled() ? Col::ink2 : Col::mute);
+    g.setFont (juce::FontOptions (Col::mono(), 11.f, juce::Font::plain));
+    g.drawText (fmt ? fmt (v) : juce::String (v, 2), getLocalBounds().removeFromTop (14), juce::Justification::centredRight);
+    const float th = 4.f, y = (float) getHeight() - 6.f;
+    const auto tr = juce::Rectangle<float> (0, y - th / 2, (float) getWidth(), th);
+    g.setColour (Col::track);
+    g.fillRoundedRectangle (tr, th / 2);
+    const float pos = (float) range.convertTo0to1 (juce::jlimit (range.start, range.end, v)) * (float) getWidth();
+    const float a = bipolar ? juce::jmin (pos, getWidth() * 0.5f) : 0.f, e = bipolar ? juce::jmax (pos, getWidth() * 0.5f) : pos;
+    if (isEnabled())
+    {
+        g.setColour (Col::gold);
+        g.fillRoundedRectangle (juce::Rectangle<float> (a, tr.getY(), juce::jmax (0.f, e - a), th), th / 2);
+        g.setColour (dragging ? Col::gold2 : Col::ink);
+        g.fillRect (juce::Rectangle<float> (2.f, 10.f).withCentre ({ juce::jlimit (1.f, getWidth() - 1.f, pos), tr.getCentreY() }));
+    }
+}
+
+void ParamBar::mouseDown (const juce::MouseEvent&)
+{
+    startNorm = range.convertTo0to1 (juce::jlimit (range.start, range.end, get ? get() : reset));
+    dragging = true;
+    repaint();
+}
+
+void ParamBar::mouseDrag (const juce::MouseEvent& e)
+{
+    const double d = (e.getDistanceFromDragStartX() - e.getDistanceFromDragStartY()) / 220.0 * (e.mods.isShiftDown() ? 0.2 : 1.0);
+    if (set) set (range.convertFrom0to1 (juce::jlimit (0.0, 1.0, startNorm + d)));
+    repaint();
+}
+
+void ParamBar::mouseDoubleClick (const juce::MouseEvent&)
+{
+    if (set) set (reset);
+    if (commit) commit();
+    repaint();
+}
+
+void ParamBar::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
+{
+    const double n = juce::jlimit (0.0, 1.0, range.convertTo0to1 (get ? get() : reset) + (w.deltaY + w.deltaX) * 0.05);
+    if (set) set (range.convertFrom0to1 (n));
+    if (commit) commit();
+    repaint();
+}
+
+void PullupSelectaEditor::refreshKitRows()
+{
+    const bool has = proc.core != nullptr;
+    synthKitB.setToggleState (std::none_of (proc.padFromCore.begin(), proc.padFromCore.end(), [] (bool b) { return b; }), juce::dontSendNotification);
+    recKitB.setToggleState (std::any_of (proc.padFromCore.begin(), proc.padFromCore.end(), [] (bool b) { return b; }), juce::dontSendNotification);
+    kitBankAB.setToggleState (kitBank == 0, juce::dontSendNotification);
+    kitBankBB.setToggleState (kitBank == 1, juce::dontSendNotification);
+    fitT.setToggleState (proc.coreFitToRole, juce::dontSendNotification);
+    for (int i = 0; i < 8; ++i)
+    {
+        auto& row = kitRows[(size_t) i];
+        const int pad = kitBank * 8 + i;
+        const auto* k = has ? &proc.core->getResult().kit[(size_t) pad] : nullptr;
+        const int n = k ? (int) k->candidates.size() : 0;
+        for (int c = 0; c < 8; ++c)
+        {
+            row.chips[(size_t) c].setEnabled (c < n);
+            row.chips[(size_t) c].setToggleState (k && proc.padFromCore[(size_t) pad] && k->selected == c, juce::dontSendNotification);
+        }
+        row.typeB.setButtonText (k ? juce::String (chopper::typeName (k->role)) + juce::String::fromUTF8 (" \xe2\x96\xbe") : PullupSelectaProcessor::padRoleName (pad));
+        row.typeB.setEnabled (has);
+        for (auto& b : row.bars) b->repaint();
+    }
+}
+
+void PullupSelectaEditor::showRetakeMenuFor (int pad, juce::Component& target)
+{
+    if (! proc.core) return;
+    juce::PopupMenu m;
+    m.addSectionHeader ("Pick pad " + juce::String (pad + 1) + " again as");
+    const int cur = (int) proc.core->getResult().kit[(size_t) pad].role;
+    for (int t = 0; t < chopper::numSoundTypes; ++t)
+        m.addItem (t + 1, juce::String (chopper::typeName ((chopper::SoundType) t)) + dot1 + chopper::typeDescription ((chopper::SoundType) t), true, t == cur);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target), [this, pad] (int id)
+    {
+        if (id <= 0) return;
+        showMessage (proc.retakeAs (pad, (chopper::SoundType) (id - 1)));
         refreshAll();
     });
 }

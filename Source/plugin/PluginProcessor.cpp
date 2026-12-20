@@ -706,6 +706,8 @@ void PullupSelectaProcessor::getStateInformation (juce::MemoryBlock& dest)
         const juce::ScopedLock sl (modelLock);
         root.setProperty ("slot", sequencer.currentSlot(), nullptr);
         root.setProperty ("bpm", internalBpm.load(), nullptr);
+        root.setProperty ("coreFit", coreFitToRole, nullptr);
+        root.setProperty ("coreSpan", coreSpanDb, nullptr);
         root.setProperty ("swing", sequencer.grooves()[kPresetSwingIndex].swing, nullptr);
         root.appendChild (patternsToTree(), nullptr);
         root.appendChild (padsToTree(), nullptr);
@@ -730,6 +732,8 @@ void PullupSelectaProcessor::setStateInformation (const void* data, int size)
 
     if (auto p = root.getChildWithName (params.state.getType()); p.isValid()) params.replaceState (p);
     internalBpm = (double) root.getProperty ("bpm", 132.0);
+    coreFitToRole = (bool) root.getProperty ("coreFit", true);
+    coreSpanDb = (float) (double) root.getProperty ("coreSpan", 24.0);
     {
         const juce::ScopedLock sl (modelLock);
         sampler.allNotesOff();
