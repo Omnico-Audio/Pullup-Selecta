@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 # Every release bumps the minor version (1.1 -> 1.2). Each major.minor version becomes a separate plugin
 # ("Pullup Selecta 1.2") with its own plugin code and bundle ID, so versions install and load side by side.
 # The patch number (1.2.0 -> 1.2.1) is for rebuilds of the same version and replaces it in place.
-project(PullupSelecta VERSION 1.9.0 LANGUAGES C CXX)
+project(PullupSelecta VERSION 1.10.0 LANGUAGES C CXX)
 
 set(PS_VERSION_SHORT "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}")
 set(PS_PRODUCT_NAME "Pullup Selecta ${PS_VERSION_SHORT}")
@@ -87,7 +87,10 @@ if(PS_BUILD_PLUGIN)
         list(APPEND PS_FORMATS AU)
     endif()
 
-    juce_add_plugin(PullupSelecta
+    # Images used by the editor (the logo)
+juce_add_binary_data(PullupAssets SOURCES assets/logo.png)
+
+juce_add_plugin(PullupSelecta
         COMPANY_NAME "Omnico Audio"
         BUNDLE_ID com.omnicoaudio.pullupselecta.v${PROJECT_VERSION_MAJOR}-${PROJECT_VERSION_MINOR}
         VERSION ${PROJECT_VERSION}
@@ -127,6 +130,7 @@ if(PS_BUILD_PLUGIN)
         PRIVATE
             ps_engine
             chopper_core
+            PullupAssets
             juce::juce_audio_utils
             juce::juce_audio_formats
         PUBLIC

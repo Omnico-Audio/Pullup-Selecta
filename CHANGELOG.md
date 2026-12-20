@@ -4,6 +4,12 @@ Each version installs as its own plugin, named with its version (for example **P
 
 Downloads: the repo's **Releases** page has a zip for each version, containing the VST3 and the standalone app.
 
+## 1.10 — new logo
+
+Plugin name `Pullup Selecta 1.10` · plugin code `Ps1a` · bundle ID `com.omnicoaudio.pullupselecta.v1-10`
+
+- **New logo** at the top left: the labyrinth mark, coloured with a fade from Pullup's brass at the rim to white at the centre. It's stored in `assets/logo.png` and built into the plugin.
+
 ## 1.9 — Rate, Kit tab, Nodal Selecta's top bar
 
 Plugin name `Pullup Selecta 1.9` · plugin code `Ps19` · bundle ID `com.omnicoaudio.pullupselecta.v1-9`

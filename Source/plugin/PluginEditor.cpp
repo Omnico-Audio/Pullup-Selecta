@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "BinaryData.h"
 #include "../engine/PatternTools.h"
 
 using namespace ps;
@@ -1781,24 +1782,11 @@ void PullupSelectaEditor::paint (juce::Graphics& g)
         }
     }
 
-    // Logo: the pad-wave mark, original colours
-    const int xs[] { 0, 10, 20, 34, 44, 54, 68, 78, 88 };
-    const char* left[] { "...", "..#", ".##", "###", ".##", "..#", "..." };
-    const char* mid[] { ".#.", ".##", "###", "###", "###", ".##", ".#." };
-    const char* right[] { "...", ".#.", "##.", "###", "##.", ".#.", "..." };
-    const float sc = 0.34f, ox = (float) topCard.getX() + 14, oy = (float) topCard.getY() + 12;
-    auto draw = [&] (int c0, int y0, const char* const* rows, juce::Colour on)
+    // Logo: the labyrinth mark, brass at the rim fading to white at the centre
     {
-        for (int ry = 0; ry < 7; ++ry)
-            for (int cx = 0; cx < 3; ++cx)
-            {
-                g.setColour (rows[ry][cx] == '#' ? on : juce::Colour (0xff1d2128));
-                g.fillRoundedRectangle (ox + xs[c0 + cx] * sc, oy + (y0 + ry) * 10 * sc, 8 * sc, 8 * sc, 1.7f * sc);
-            }
-    };
-    draw (0, 1, left, juce::Colour (0xfff4f4f0));
-    draw (3, 0, mid, juce::Colour (0xffc6ff3d));
-    draw (6, 1, right, juce::Colour (0xfff4f4f0));
+        static const juce::Image logo = juce::ImageCache::getFromMemory (BinaryData::logo_png, BinaryData::logo_pngSize);
+        g.drawImage (logo, juce::Rectangle<float> ((float) topCard.getX() + 12, (float) topCard.getY() + 9, 34.f, 34.f), juce::RectanglePlacement::centred);
+    }
     g.setColour (Col::ink);
     g.setFont (juce::FontOptions (Col::mono(), 14.f, juce::Font::bold));
     const juce::String nm ("PULLUP_SELECTA");
