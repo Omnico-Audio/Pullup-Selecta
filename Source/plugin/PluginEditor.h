@@ -158,6 +158,9 @@ public:
     void resized() override;
 
     bool isInterestedInFileDrag (const juce::StringArray&) override { return true; }
+    void fileDragEnter (const juce::StringArray&, int, int) override { fileDragOver = true; repaint(); }
+    void fileDragExit (const juce::StringArray&) override { fileDragOver = false; repaint(); }
+    bool fileDragOver = false;
     void filesDropped (const juce::StringArray& files, int x, int y) override;
 
     friend class GridView;
@@ -177,6 +180,7 @@ public:
     void loadFiles (int startPad, const juce::Array<juce::File>& items);
     void showTab (int t) { setTab (t); }
     void tick() { timerCallback(); } // for the snapshot tool
+    void showKit() { setBottomTab (1); }
     bool keyPressed (const juce::KeyPress&) override;
     juce::String currentPresetName() const { return presetBox.getText(); }
     bool soundOpen = false;
@@ -231,7 +235,7 @@ private:
     std::array<juce::TextButton, ps::kSlots> slots;
     std::array<juce::TextButton, 4> pages;
     juce::ComboBox lengthBox, grooveBox, presetBox, fillBox, autoFillBox;
-    juce::ToggleButton feelT { "Tempo & swing" }, compT { "Bus comp" }, followT { "Follow" };
+    juce::ToggleButton feelT { "Tempo & swing" }, compT { "Bus comp" }, followT { "Follow bar" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> grooveAmtA, humanizeA, skipA, masterA;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> grooveA, fillA, autoFillA;
     int lastFillShown = -1;
@@ -256,6 +260,14 @@ private:
     juce::Slider coreSens, coreVar;
     juce::TooltipWindow tooltipWindow { this, 700 };
     juce::TextButton bankBB, soundB;
+    // Rate (in a DAW) and the Macros / Kit tabs, as in Nodal Selecta
+    std::array<juce::TextButton, 10> rateB;
+    juce::TextButton macrosTabB { "Macros" }, kitTabB { "Kit" };
+    int bottomTab = 0;
+    static constexpr int kitH = 250;
+    juce::Rectangle<int> bottomTabArea, dropArea;
+    void setBottomTab (int t);
+    void layoutKit (juce::Rectangle<int>);
     juce::Label presetInfo, legendL;
     std::array<juce::Rectangle<int>, 4> macroCards;
     std::array<juce::String, 4> macroShown;

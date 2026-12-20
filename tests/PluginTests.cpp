@@ -300,6 +300,39 @@ int main()
         wav.deleteFile();
     }
 
+    // Rate: in a DAW, Pullup plays at the DAW's tempo times the ratio and never runs its own clock
+    {
+        struct Head : juce::AudioPlayHead
+        {
+            bool playing = true; double ppq = 8.0;
+            juce::Optional<PositionInfo> getPosition() const override
+            {
+                PositionInfo i; i.setIsPlaying (playing); i.setBpm (120.0); i.setPpqPosition (ppq); return i;
+            }
+        } head;
+        juce::AudioProcessor::setTypeOfNextNewPlugin (juce::AudioProcessor::wrapperType_VST3);
+        PullupSelectaProcessor v;
+        juce::AudioProcessor::setTypeOfNextNewPlugin (juce::AudioProcessor::wrapperType_Undefined);
+        CHECK (! v.isStandalone());
+        v.prepareToPlay (48000, 512);
+        v.setPlayHead (&head);
+        juce::AudioBuffer<float> b (2, 512); juce::MidiBuffer m;
+        const auto names = PullupSelectaProcessor::rateNames();
+        CHECK (names.size() == 10 && names[2] == "1/1");
+        auto setRate = [&] (int i) { auto* prm = v.params.getParameter ("rate"); prm->setValueNotifyingHost (prm->convertTo0to1 ((float) i)); };
+        setRate (2); v.processBlock (b, m); CHECK (std::abs (v.effectiveBpm.load() - 120.0) < 1e-9);
+        setRate (0); v.processBlock (b, m); CHECK (std::abs (v.effectiveBpm.load() - 480.0) < 1e-9);  // 1/0.25 = 4x
+        setRate (4); v.processBlock (b, m); CHECK (std::abs (v.effectiveBpm.load() - 40.0) < 1e-9);   // 1/3
+        setRate (9); v.processBlock (b, m); CHECK (std::abs (v.effectiveBpm.load() - 15.0) < 1e-9);   // 1/8
+        // DAW stopped: nothing plays, even if the Standalone's play flag is set
+        head.playing = false;
+        v.internalPlaying = true;
+        bool fin = true;
+        renderSeconds (v, 3.0, fin);                   // let the tails of the hits above die away
+        CHECK (renderSeconds (v, 1.0, fin) < 1e-6);
+        v.setPlayHead (nullptr);
+    }
+
     tmp.deleteFile();
     std::printf ("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

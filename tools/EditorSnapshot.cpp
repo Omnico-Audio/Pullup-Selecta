@@ -7,6 +7,9 @@
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
+    const juce::String mode0 = argc > 2 ? argv[2] : "";
+    if (mode0 == "vst" || mode0 == "core" || mode0 == "kit")
+        juce::AudioProcessor::setTypeOfNextNewPlugin (juce::AudioProcessor::wrapperType_VST3); // the plugin's layout (no Play or BPM)
     PullupSelectaProcessor p;
     p.prepareToPlay (48000, 512);
     const juce::String mode = argc > 2 ? argv[2] : "";
@@ -35,7 +38,8 @@ int main (int argc, char** argv)
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
     auto* e = dynamic_cast<PullupSelectaEditor*> (ed.get());
     if (mode == "step") e->selectStep (4, 6);
-    if (mode == "core") { e->selectPad (2, false); e->setSoundOpen (true); e->showTab (3); }
+    if (mode == "core") { e->selectPad (2, false); e->showKit(); }
+    if (mode == "kit") e->showKit();
     if (mode == "keys")
     {
         // Prints the preset name after each arrow press, and after the on-screen buttons.

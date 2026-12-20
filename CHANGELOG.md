@@ -4,6 +4,16 @@ Each version installs as its own plugin, named with its version (for example **P
 
 Downloads: the repo's **Releases** page has a zip for each version, containing the VST3 and the standalone app.
 
+## 1.9 — Rate, Kit tab, Nodal Selecta's top bar
+
+Plugin name `Pullup Selecta 1.9` · plugin code `Ps19` · bundle ID `com.omnicoaudio.pullupselecta.v1-9`
+
+- **RATE (in a DAW).** Play, BPM and the host readout are gone from the plugin's top bar; your DAW starts and stops Pullup Selecta and sets its tempo. In their place, RATE plays the sequence at the DAW's tempo times 1/0.25, 1/0.5, 1/1 (normal, the default), 1/2, 1/3, 1/4, 1/5, 1/6, 1/7 or 1/8. It scales the DAW's beat position too, so it stays in time with the DAW's bars: at 1/3, one Pullup bar spans three DAW bars counted from the start of the song, wherever you start playback. Rate is automatable, and the status line shows RATE and the resulting BPM while the DAW plays.
+- **The Standalone** keeps [ PLAY ], its own BPM and Space to play and stop.
+- **Keys stay with your DAW.** In a DAW the plugin no longer grabs the keyboard, and Space always goes to the DAW. The arrow keys still change preset after you click in the plugin.
+- **Kit tab, as in Nodal Selecta.** Below the grid, **[Macros]** and **[Kit]** tabs replace the macro row. The Kit tab holds everything for building a kit from a long recording, which used to sit on the Core tab inside the Sound drawer: Load recording, Analyse again, Sensitivity and Variety, then the dashed **[+] Drop a long recording** box (WAV, AIFF, FLAC, MP3 or OGG up to about 30 minutes) with a thin progress line, a status line, the map of every sound found, and the choice chips and Fill buttons. Dropping a recording on the box analyses it straight away; dropping a long file anywhere else still asks first.
+- **Top bar, as in Nodal Selecta.** Name and version, then RATE (Play and BPM in the Standalone); the pattern letters and Bus comp sit on the right. Pattern length, bar pages and Follow (now called **Follow bar**, since it makes the grid follow the playing bar) moved to a row under the grid, below the key.
+
 ## 1.8 — same layout as Nodal Selecta
 
 Plugin name `Pullup Selecta 1.8` · plugin code `Ps18` · bundle ID `com.omnicoaudio.pullupselecta.v1-8`

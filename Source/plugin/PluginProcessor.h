@@ -60,6 +60,10 @@ public:
     std::atomic<bool> internalPlaying { false };
     std::atomic<double> internalBpm { 132.0 };
     std::atomic<bool> hostIsPlaying { false };
+    std::atomic<double> effectiveBpm { 132.0 };  // the tempo Pullup is actually playing at (DAW tempo x Rate)
+    static juce::StringArray rateNames();
+    static double rateMultiplier (int index);
+    bool isStandalone() const { return wrapperType == wrapperType_Standalone || wrapperType == wrapperType_Undefined; } // Undefined = tests and tools
     std::atomic<uint32_t> humanizeSeed { 1 };
     std::atomic<bool> fillArmRequest { false }; // set by the Fill button; the next fill ends on a bar line
 

@@ -7,7 +7,7 @@ using namespace ps;
 namespace ID
 {
 static const juce::String master = "master", groove = "groove", grooveAmount = "grooveAmount", humanize = "humanize",
-                          skip = "skip", fill = "fill", busComp = "busComp",
+                          skip = "skip", fill = "fill", busComp = "busComp", rate = "rate",
                           fillChoice = "fillChoice", autoFill = "autoFill";
 }
 
@@ -30,6 +30,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout PullupSelectaProcessor::crea
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ID::autoFill, 1 }, "Auto fill",
                                                          juce::StringArray { "Auto fill: off", "Auto fill: every 4 bars", "Auto fill: every 8 bars", "Auto fill: every 16 bars" }, 0));
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { ID::busComp, 1 }, "Bus compressor", true));
+    // Rate: play at the DAW's tempo times a ratio, phase-locked to the DAW's bars (as in Nodal Selecta)
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ID::rate, 1 }, "Rate (x DAW tempo)", PullupSelectaProcessor::rateNames(), 2));
     return { p.begin(), p.end() };
 }
 
@@ -95,24 +97,30 @@ void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
 
     Transport t;
     bool hostPlaying = false;
+    // Rate scales the DAW's beat position as well as its tempo, so at 1/3 a Pullup bar lines up with every
+    // third DAW bar counted from the start of the song, wherever playback starts.
+    const double mult = rateMultiplier ((int) params.getRawParameterValue (ID::rate)->load());
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
             if (pos->getIsPlaying())
             {
                 hostPlaying = true;
                 t.playing = true;
-                t.ppqPosition = pos->getPpqPosition().orFallback (0.0);
-                t.bpm = pos->getBpm().orFallback (120.0);
+                t.ppqPosition = pos->getPpqPosition().orFallback (0.0) * mult;
+                t.bpm = pos->getBpm().orFallback (120.0) * mult;
             }
     hostIsPlaying = hostPlaying;
+    if (hostPlaying) effectiveBpm = t.bpm;
     if (! hostPlaying)
     {
-        if (internalPlaying)
+        // In a DAW only the DAW starts and stops Pullup Selecta; the Standalone has its own Play and tempo.
+        if (internalPlaying && isStandalone())
         {
             t.playing = true;
             t.bpm = internalBpm.load();
             t.ppqPosition = internalPpq;
             internalPpq += n / currentSampleRate * t.bpm / 60.0;
+            effectiveBpm = t.bpm;
         }
         else internalPpq = 0;
     }
@@ -736,3 +744,11 @@ void PullupSelectaProcessor::setStateInformation (const void* data, int size)
 juce::AudioProcessorEditor* PullupSelectaProcessor::createEditor() { return new PullupSelectaEditor (*this); }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new PullupSelectaProcessor(); }
+
+juce::StringArray PullupSelectaProcessor::rateNames() { return { "1/0.25", "1/0.5", "1/1", "1/2", "1/3", "1/4", "1/5", "1/6", "1/7", "1/8" }; }
+
+double PullupSelectaProcessor::rateMultiplier (int index)
+{
+    static const double den[] = { 0.25, 0.5, 1, 2, 3, 4, 5, 6, 7, 8 };
+    return 1.0 / den[juce::jlimit (0, 9, index)];
+}
