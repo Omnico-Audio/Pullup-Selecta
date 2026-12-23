@@ -49,7 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Configure
-        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+        run: cmake -B build -A x64 # newest installed Visual Studio
       - name: Read version
         shell: bash
         run: echo "PS_VERSION=$(cat build/ps_version.txt)" >> "$GITHUB_ENV"

@@ -5,7 +5,7 @@ A 16-pad, drums-only UK garage sampler and step sequencer, built with JUCE. It's
 **Status: Phase 1 (core plugin).** The sequencer, sampler, presets and state saving all work and are tested. The full Phase 2 feature set (Chop Composer, Ghost Notes, Rewind, drop macros, swing heatmap, send effects, sidechain duck, kit bank, undo, MIDI drag-out) is still to come. See the project spec for the roadmap.
 
 - Building on a Mac: [docs/BUILDING-macOS.md](docs/BUILDING-macOS.md)
-- Building on Windows: install Visual Studio 2022 with C++ and CMake 3.22 or later, then run `cmake -B build -G "Visual Studio 17 2022" -A x64` and `cmake --build build --config Release`. JUCE downloads automatically.
+- Building on Windows: install Visual Studio 2022 or later with C++ and CMake 3.22 or later, then run `cmake -B build -A x64` and `cmake --build build --config Release`. JUCE downloads automatically.
 - Playable browser prototype (Phase 0): <https://claude.ai/artifact/G9AXkujGeG5imP7BU6QC56>
 
 ## Versions
