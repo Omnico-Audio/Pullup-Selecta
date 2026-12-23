@@ -10,18 +10,23 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write # lets tagged builds publish a GitHub Release
+  contents: write # lets builds publish a GitHub Release
 
 jobs:
   macos:
     name: macOS (Apple Silicon)
     runs-on: macos-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v5
       - name: Configure
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
       - name: Read version
-        run: echo "PS_VERSION=$(cat build/ps_version.txt)" >> "$GITHUB_ENV"
+        id: version
+        run: |
+          echo "PS_VERSION=$(cat build/ps_version.txt)" >> "$GITHUB_ENV"
+          echo "version=$(cat build/ps_version.txt)" >> "$GITHUB_OUTPUT"
       - name: Build
         run: cmake --build build --config Release -j 4
       - name: Test
@@ -31,39 +36,40 @@ jobs:
           mkdir -p "dist/Pullup Selecta $PS_VERSION"
           cp -R build/PullupSelecta_artefacts/Release/VST3/*.vst3 "dist/Pullup Selecta $PS_VERSION/"
           cp -R build/PullupSelecta_artefacts/Release/Standalone/*.app "dist/Pullup Selecta $PS_VERSION/"
+          cp LICENSE "dist/Pullup Selecta $PS_VERSION/"
           cd dist && ditto -c -k --keepParent "Pullup Selecta $PS_VERSION" "PullupSelecta-$PS_VERSION-macOS-arm64.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: PullupSelecta-${{ env.PS_VERSION }}-macOS-arm64
-          path: dist/Pullup Selecta ${{ env.PS_VERSION }}
-      - name: Attach to release
-        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          zip="dist/PullupSelecta-$PS_VERSION-macOS-arm64.zip"
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$zip" --clobber
-          else
-            notes=$(awk -v v="## $PS_VERSION" '$0 ~ "^## " { p = index($0, v) == 1 } p' CHANGELOG.md)
-            gh release create "$GITHUB_REF_NAME" "$zip" --title "Pullup Selecta $PS_VERSION" --notes "$notes"
-          fi
+          name: macos-zip
+          path: dist/PullupSelecta-${{ env.PS_VERSION }}-macOS-arm64.zip
 
-      - name: Release a new version automatically
-        # On phase-1-core, a version that has no release yet is released as soon as it builds and passes its tests.
-        if: github.event_name == 'push' && github.ref == 'refs/heads/phase-1-core'
-        env:
-          GH_TOKEN: ${{ github.token }}
+  windows:
+    name: Windows (x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Configure
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+      - name: Read version
+        shell: bash
+        run: echo "PS_VERSION=$(cat build/ps_version.txt)" >> "$GITHUB_ENV"
+      - name: Build
+        run: cmake --build build --config Release -j 4
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Package
+        shell: pwsh
         run: |
-          full=$(sed -n 's/^project(PullupSelecta VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
-          tag="v$full"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "$tag is already released; nothing to do."
-          else
-            zip="dist/PullupSelecta-$PS_VERSION-macOS-arm64.zip"
-            notes=$(awk -v v="## $PS_VERSION" '$0 ~ "^## " { p = index($0, v) == 1 } p' CHANGELOG.md)
-            gh release create "$tag" "$zip" --target "$GITHUB_SHA" --title "Pullup Selecta $PS_VERSION" --notes "$notes"
-          fi
+          $dir = "dist/Pullup Selecta $env:PS_VERSION"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Copy-Item -Recurse build/PullupSelecta_artefacts/Release/VST3/*.vst3 $dir
+          Copy-Item build/PullupSelecta_artefacts/Release/Standalone/*.exe $dir
+          Copy-Item LICENSE $dir
+          Compress-Archive -Path $dir -DestinationPath "dist/PullupSelecta-$env:PS_VERSION-Windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-zip
+          path: dist/PullupSelecta-${{ env.PS_VERSION }}-Windows-x64.zip
 
   engine:
     name: Engine tests (Linux)
@@ -73,3 +79,44 @@ jobs:
       - run: cmake -B build -DPS_BUILD_PLUGIN=OFF
       - run: cmake --build build -j 4
       - run: ctest --test-dir build --output-on-failure
+
+  release:
+    # Publishes the macOS zip, plus the Windows zip when the Windows build passed.
+    # A Windows failure never holds back the macOS release.
+    name: Release
+    needs: [macos, windows, engine]
+    if: >-
+      always() && needs.macos.result == 'success' && needs.engine.result == 'success' &&
+      (github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v') ||
+       (github.event_name == 'push' && github.ref == 'refs/heads/phase-1-core'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PS_VERSION: ${{ needs.macos.outputs.version }}
+        run: |
+          zips=$(ls dist/*.zip)
+          notes=$(awk -v v="## $PS_VERSION" '$0 ~ "^## " { p = index($0, v) == 1 } p' CHANGELOG.md)
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF" = "refs/heads/phase-1-core" ]; then
+            # On phase-1-core, a version that has no release yet is released once it builds and passes its tests.
+            full=$(sed -n 's/^project(PullupSelecta VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+            tag="v$full"
+            if gh release view "$tag" >/dev/null 2>&1; then
+              echo "$tag is already released; nothing to do."
+            else
+              gh release create "$tag" $zips --target "$GITHUB_SHA" --title "Pullup Selecta $PS_VERSION" --notes "$notes"
+            fi
+          else
+            tag="$GITHUB_REF_NAME"
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release upload "$tag" $zips --clobber
+            else
+              gh release create "$tag" $zips --title "Pullup Selecta $PS_VERSION" --notes "$notes"
+            fi
+          fi

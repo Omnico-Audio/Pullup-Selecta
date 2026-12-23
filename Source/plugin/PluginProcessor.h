@@ -26,7 +26,7 @@ public:
 
     const juce::String getName() const override { return JucePlugin_Name; } // includes the version, e.g. "Pullup Selecta 1.1"
     bool acceptsMidi() const override { return true; }
-    bool producesMidi() const override { return false; }
+    bool producesMidi() const override { return true; } // matches NEEDS_MIDI_OUTPUT: hits are sent as MIDI notes (1.11)
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 2.0; }
 

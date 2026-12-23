@@ -1,17 +1,18 @@
 # Pullup Selecta
 
-A 16-pad, drums-only UK garage sampler and step sequencer, built with JUCE. It's a free VST3 for macOS (Apple Silicon first) and Windows.
+A 16-pad, drums-only UK garage sampler and step sequencer, built with JUCE. It's a free, open-source VST3 and standalone app for macOS (Apple Silicon) and Windows (x64), licensed under the AGPL-3.0.
 
 **Status: Phase 1 (core plugin).** The sequencer, sampler, presets and state saving all work and are tested. The full Phase 2 feature set (Chop Composer, Ghost Notes, Rewind, drop macros, swing heatmap, send effects, sidechain duck, kit bank, undo, MIDI drag-out) is still to come. See the project spec for the roadmap.
 
 - Building on a Mac: [docs/BUILDING-macOS.md](docs/BUILDING-macOS.md)
+- Building on Windows: install Visual Studio 2022 with C++ and CMake 3.22 or later, then run `cmake -B build -G "Visual Studio 17 2022" -A x64` and `cmake --build build --config Release`. JUCE downloads automatically.
 - Playable browser prototype (Phase 0): <https://claude.ai/artifact/G9AXkujGeG5imP7BU6QC56>
 
 ## Versions
 
 Every release is named with its version (**Pullup Selecta 1.1**, **1.2** and so on) and installs as its own plugin with its own ID, so versions sit side by side in your DAW instead of overwriting each other. Download them from the **Releases** page. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
 
-To cut a release, bump `project(PullupSelecta VERSION x.y.0)` in `CMakeLists.txt`, add a `## x.y` section to [CHANGELOG.md](CHANGELOG.md), and push to `phase-1-core`. The plugin name, plugin code (`Ps` + major + minor) and bundle ID all follow from the version. The macOS build checks whether `vx.y.0` already has a release. If it doesn't, it creates the release and tag on that commit, attaches the zip and uses the changelog section as its notes. This only happens once the build and tests pass. Releases made by hand from the Releases page still get the zip attached too.
+To cut a release, bump `project(PullupSelecta VERSION x.y.0)` in `CMakeLists.txt`, add a `## x.y` section to [CHANGELOG.md](CHANGELOG.md), and push to `phase-1-core`. The plugin name, plugin code (`Ps` + major + minor) and bundle ID all follow from the version. CI builds and tests on macOS (Apple Silicon) and Windows (x64), and runs the engine tests on Linux. A release step then checks whether `vx.y.0` already has a release. If it doesn't, it creates the release and tag on that commit, attaches the macOS zip and the Windows zip, and uses the changelog section as its notes. The macOS build and engine tests must pass; if only the Windows build fails, the release goes out with the macOS zip alone. Releases made by hand from the Releases page get the zips attached too.
 
 ## What's in Phase 1
 
@@ -82,6 +83,6 @@ cmake -B build -DPS_BUILD_PLUGIN=OFF && cmake --build build && ctest --test-dir 
 
 ## Licensing
 
-No licence has been chosen for Pullup Selecta's own code yet.
+Pullup Selecta is licensed under the **GNU Affero General Public License v3.0 or later** (AGPL-3.0-or-later), from version 1.13. The full text is in [LICENSE](LICENSE), and each release zip includes a copy. This matches Mobius Selecta.
 
-Pullup Selecta is built on **JUCE**, which is dual-licensed under the **AGPLv3** and the commercial **JUCE licence** ([JUCE 9 EULA](https://juce.com/legal/juce-9-licence/)). Releasing the plugin under the AGPLv3, with its source published, is one route for a free release. Distributing it without publishing the source under AGPLv3 terms means using JUCE under the JUCE licence, and depending on how it's released **a commercial JUCE licence may be required**. Check the EULA and the [JUCE licensing FAQ](https://juce.com/get-juce/#licensing-faq) before the first public release, and get legal advice if you're unsure.
+Pullup Selecta is built on **JUCE**, which is dual-licensed under the AGPLv3 and the commercial JUCE licence ([JUCE 9 EULA](https://juce.com/legal/juce-9-licence/)). Releasing Pullup Selecta under the AGPLv3 with its source published uses JUCE under its AGPLv3 terms. Anyone who distributes a modified version must publish its source under the same licence. Kits and preset packs sold separately are not affected by this. For a closed-source edition, a commercial JUCE licence would be needed; get legal advice before choosing that route.

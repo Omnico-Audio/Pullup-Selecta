@@ -32,6 +32,9 @@ int main()
     juce::ScopedJuceInitialiser_GUI init;
 
     PullupSelectaProcessor p;
+    // MIDI out (1.11) must be declared to hosts, or some hide the plugin's MIDI output port.
+    CHECK (p.producesMidi());
+    CHECK (p.acceptsMidi());
     p.prepareToPlay (48000, 512);
     bool finite = true;
     CHECK (renderSeconds (p, 0.5, finite) < 1e-9); // stopped: silence

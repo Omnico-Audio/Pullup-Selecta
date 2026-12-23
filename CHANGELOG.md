@@ -4,6 +4,17 @@ Each version installs as its own plugin, named with its version (for example **P
 
 Downloads: the repo's **Releases** page has a zip for each version, containing the VST3 and the standalone app.
 
+## 1.13 — Licence, Windows build, MIDI out declared
+
+Plugin name `Pullup Selecta 1.13` · plugin code `Ps1d` · bundle ID `com.omnicoaudio.pullupselecta.v1-13`
+
+- **Licence.** Pullup Selecta is now licensed under the AGPL-3.0-or-later, as Mobius Selecta is. The full text is in `LICENSE`, and every release zip includes a copy.
+- **Windows build.** Each release now has a Windows (x64) zip with the VST3 and the standalone app, built and tested by CI alongside the macOS build. If the Windows build fails, the macOS zip is still released on its own.
+- **MIDI out is declared to hosts.** Since 1.11 the plugin has sent its hits as MIDI notes, but it told hosts it produced no MIDI, so some could hide its MIDI output. It now says it does. A plugin test checks this.
+- Sources compile as UTF-8 on Windows, so labels such as `·` and `‹ ›` display correctly.
+
+No change to sound, patterns or saved projects.
+
 ## 1.12 — Nodal-style Kit, Fit to role, drop anywhere
 
 Plugin name `Pullup Selecta 1.12` · plugin code `Ps1c` · bundle ID `com.omnicoaudio.pullupselecta.v1-12`
