@@ -21,7 +21,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PullupSelectaProcessor::crea
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { ID::master, 1 }, "Master", NormalisableRange<float> (0.f, 1.f), 0.8f));
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ID::groove, 1 }, "Groove", grooveNames, 2));
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { ID::grooveAmount, 1 }, "Groove amount", NormalisableRange<float> (0.f, 150.f, 1.f), 100.f));
-    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { ID::humanize, 1 }, "Humanize", NormalisableRange<float> (0.f, 100.f, 1.f), 15.f));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { ID::humanize, 1 }, "Humanize", NormalisableRange<float> (0.f, 100.f, 1.f), 50.f)); // 50% = research defaults (1.15)
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { ID::skip, 1 }, "Skip", NormalisableRange<float> (0.f, 100.f, 1.f), 0.f));
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { ID::fill, 1 }, "Fill", false));
     juce::StringArray fillNames;
@@ -33,13 +33,32 @@ juce::AudioProcessorValueTreeState::ParameterLayout PullupSelectaProcessor::crea
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { ID::midiOut, 1 }, "MIDI out", true));
     // Rate: play at the DAW's tempo times a ratio, phase-locked to the DAW's bars (as in Nodal Selecta)
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ID::rate, 1 }, "Rate (x DAW tempo)", PullupSelectaProcessor::rateNames(), 2));
+    // Per-pad controls the DAW can automate and map to a controller (1.15). They mirror the pad's own settings.
+    for (int pad = 0; pad < kPads; ++pad)
+    {
+        const auto pre = "Pad " + juce::String (pad + 1) + " ";
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { padParamID (pad, 0), 1 }, pre + "Tune", NormalisableRange<float> (-24.f, 24.f, 0.01f), 0.f,
+                                                             AudioParameterFloatAttributes().withLabel ("st")));
+        NormalisableRange<float> dec (10.f, 4000.f); dec.setSkewForCentre (400.f);
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { padParamID (pad, 1), 1 }, pre + "Decay", dec, defaultPadParams (pad).decayMs,
+                                                             AudioParameterFloatAttributes().withLabel ("ms")));
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { padParamID (pad, 2), 1 }, pre + "Level", NormalisableRange<float> (0.f, 1.f), 0.8f));
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { padParamID (pad, 3), 1 }, pre + "Pan", NormalisableRange<float> (-1.f, 1.f), 0.f));
+        p.push_back (std::make_unique<AudioParameterBool> (ParameterID { padParamID (pad, 4), 1 }, pre + "Mute", false));
+    }
     return { p.begin(), p.end() };
 }
 
 PullupSelectaProcessor::PullupSelectaProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+    : AudioProcessor (makeBuses()),
       params (*this, nullptr, "Params", createLayout())
 {
+    for (int pad = 0; pad < kPads; ++pad)
+        for (int k = 0; k < kPadAuto; ++k)
+        {
+            padRaw[(size_t) pad][(size_t) k] = params.getRawParameterValue (padParamID (pad, k));
+            padParam[(size_t) pad][(size_t) k] = params.getParameter (padParamID (pad, k));
+        }
     formats.registerBasicFormats();
     initPads();
     patterns[0] = presets()[(size_t) findPreset ("2-step garage")].pattern;
@@ -48,6 +67,10 @@ PullupSelectaProcessor::PullupSelectaProcessor()
     patterns[3] = presets()[(size_t) findPreset ("UK funky")].pattern;
     sequencer.setPatterns (&patterns);
     refreshBaselines();
+    coreLayer.fill (-1);
+    for (auto& row : padLast) for (auto& v : row) v = std::numeric_limits<float>::quiet_NaN();
+    syncPadParamsToHost();
+    syncTimer.startTimerHz (15);
 }
 
 void PullupSelectaProcessor::initPads()
@@ -60,9 +83,130 @@ void PullupSelectaProcessor::initPads()
     }
 }
 
+juce::AudioProcessor::BusesProperties PullupSelectaProcessor::makeBuses()
+{
+    auto b = BusesProperties().withOutput ("Main", juce::AudioChannelSet::stereo(), true);
+    // Outputs 2-8 start disabled, so nothing changes until the DAW turns them on and pads are routed to them
+    for (int o = 2; o <= Sampler::kMaxOuts; ++o) b = b.withOutput ("Out " + juce::String (o), juce::AudioChannelSet::stereo(), false);
+    return b;
+}
+
 bool PullupSelectaProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
-    return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+    if (layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo()) return false;
+    for (int i = 1; i < layouts.outputBuses.size(); ++i)
+        if (! layouts.outputBuses[i].isDisabled() && layouts.outputBuses[i] != juce::AudioChannelSet::stereo()) return false;
+    return true;
+}
+
+juce::String PullupSelectaProcessor::padParamID (int pad, int k)
+{
+    static const char* names[] { "tune", "decay", "level", "pan", "mute" };
+    return "p" + juce::String (pad + 1) + "_" + names[juce::jlimit (0, kPadAuto - 1, k)];
+}
+
+static float& padField (PadParams& p, int k, float& muteTmp)
+{
+    switch (k) { case 0: return p.tune; case 1: return p.decayMs; case 2: return p.level; case 3: return p.pan; default: return muteTmp; }
+}
+
+float PullupSelectaProcessor::padValue (int pad, int k) const
+{
+    const auto& p = sampler.params[(size_t) pad];
+    switch (k) { case 0: return p.tune; case 1: return p.decayMs; case 2: return p.level; case 3: return p.pan; default: return p.mute ? 1.f : 0.f; }
+}
+
+void PullupSelectaProcessor::applyPadAutomation()
+{
+    // Audio thread, under the model lock: the DAW moved a pad control
+    for (int pad = 0; pad < kPads; ++pad)
+        for (int k = 0; k < kPadAuto; ++k)
+        {
+            const float v = padRaw[(size_t) pad][(size_t) k]->load();
+            if (v == padLast[(size_t) pad][(size_t) k].load()) continue;
+            auto& pp = sampler.params[(size_t) pad];
+            if (k == 4) pp.mute = v > 0.5f;
+            else { float tmp = 0; padField (pp, k, tmp) = v; }
+            padLast[(size_t) pad][(size_t) k] = v;
+        }
+}
+
+void PullupSelectaProcessor::syncPadParamsToHost()
+{
+    // Message thread: the plugin's own controls, a preset or a kit changed a pad, so tell the DAW
+    std::array<std::array<float, kPadAuto>, kPads> now {};
+    {
+        const juce::ScopedLock sl (modelLock);
+        for (int pad = 0; pad < kPads; ++pad)
+            for (int k = 0; k < kPadAuto; ++k) now[(size_t) pad][(size_t) k] = padValue (pad, k);
+    }
+    for (int pad = 0; pad < kPads; ++pad)
+        for (int k = 0; k < kPadAuto; ++k)
+        {
+            const float v = now[(size_t) pad][(size_t) k];
+            if (v == padLast[(size_t) pad][(size_t) k].load()) continue;
+            padLast[(size_t) pad][(size_t) k] = v;
+            auto* prm = padParam[(size_t) pad][(size_t) k];
+            const float norm = prm->convertTo0to1 (v);
+            if (std::abs (prm->getValue() - norm) > 1e-6f) prm->setValueNotifyingHost (norm);
+            padLast[(size_t) pad][(size_t) k] = padRaw[(size_t) pad][(size_t) k]->load(); // whatever the parameter rounded it to
+            if (k < 4)
+            {
+                // Keep the pad on the parameter's (rounded) value so the two never disagree
+                const juce::ScopedLock sl (modelLock);
+                float tmp = 0; padField (sampler.params[(size_t) pad], k, tmp) = padLast[(size_t) pad][(size_t) k].load();
+            }
+        }
+    // Timing-feel lane per pad, from the sound type it holds
+    for (int pad = 0; pad < kPads; ++pad)
+    {
+        auto role = corePadRoles()[(size_t) pad];
+        if (core && padFromCore[(size_t) pad]) role = core->getResult().kit[(size_t) pad].role;
+        padFeel[(size_t) pad] = feelForRole (role);
+    }
+}
+
+int PullupSelectaProcessor::feelForRole (chopper::SoundType t)
+{
+    using T = chopper::SoundType;
+    switch (t)
+    {
+        case T::LowHit:  return Feel::Kick;
+        case T::MidHit:  return Feel::Snare;
+        case T::HighHit: return Feel::Hat;
+        case T::Shaker:  return Feel::Shaker;
+        default:         return Feel::Perc;
+    }
+}
+
+void PullupSelectaProcessor::routeOutputs (int mode)
+{
+    // 0 all to main; 1 by group (kicks 2, snares and claps 3, hats 4, shaker 5, rim 6, toms and perc 7, textures 8); 2 Bank A pads 1-8 on outputs 1-8
+    edit ([&]
+    {
+        for (int pad = 0; pad < kPads; ++pad)
+        {
+            int o = 0;
+            if (mode == 2) o = pad < 8 ? pad : 0;
+            else if (mode == 1)
+            {
+                auto role = corePadRoles()[(size_t) pad];
+                if (core && padFromCore[(size_t) pad]) role = core->getResult().kit[(size_t) pad].role;
+                using T = chopper::SoundType;
+                switch (role)
+                {
+                    case T::LowHit:   o = 1; break;
+                    case T::MidHit:   o = 2; break;
+                    case T::HighHit:  o = 3; break;
+                    case T::Shaker:   o = 4; break;
+                    case T::Click:    o = 5; break;
+                    case T::Texture:  o = 7; break;
+                    default:          o = 6; break;
+                }
+            }
+            sampler.params[(size_t) pad].out = o;
+        }
+    });
 }
 
 void PullupSelectaProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
@@ -149,11 +293,12 @@ void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     const juce::ScopedTryLock sl (modelLock);
     if (sl.isLocked())
     {
+        applyPadAutomation();
         std::array<PadFlags, kPads> flags;
         for (int p = 0; p < kPads; ++p)
         {
             const auto& pp = sampler.params[(size_t) p];
-            flags[(size_t) p] = { pp.mute, pp.solo, pp.followGroove, pp.accent };
+            flags[(size_t) p] = { pp.mute, pp.solo, pp.followGroove, pp.accent, padFeel[(size_t) p].load() };
         }
         blockEvents.clear();
         sequencer.process (t, n, flags, s, blockEvents);
@@ -174,7 +319,19 @@ void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
             }
         }
     }
-    sampler.render (L, R, n);
+    {
+        // Main plus any outputs the DAW has enabled; pads routed to a disabled output play on main
+        std::array<float*, Sampler::kMaxOuts> ol {}, orr {};
+        ol[0] = L; orr[0] = R;
+        int numOuts = 1;
+        for (int b = 1; b < getBusCount (false) && b < Sampler::kMaxOuts; ++b)
+        {
+            auto bb = getBusBuffer (buffer, false, b);
+            if (bb.getNumChannels() >= 2) { ol[(size_t) b] = bb.getWritePointer (0); orr[(size_t) b] = bb.getWritePointer (1); }
+            numOuts = b + 1;
+        }
+        sampler.render (ol.data(), orr.data(), numOuts, n);
+    }
     renderPreview (L, R, n);
     if (R == L) buffer.applyGain (0.5f);
 
@@ -621,7 +778,7 @@ juce::ValueTree PullupSelectaProcessor::padsToTree() const
          .setProperty ("acc", p.accent, nullptr).setProperty ("groove", p.followGroove, nullptr).setProperty ("mute", p.mute, nullptr)
          .setProperty ("solo", p.solo, nullptr).setProperty ("slice", p.sliceOn, nullptr).setProperty ("slices", p.sliceCount, nullptr)
          .setProperty ("sfade", p.sliceFadeMs, nullptr)
-         .setProperty ("mlock", p.lockMutate, nullptr);
+         .setProperty ("mlock", p.lockMutate, nullptr).setProperty ("out", p.out, nullptr);
 
         if (const auto& set = sampler.samples[(size_t) i])
         {
@@ -664,6 +821,7 @@ void PullupSelectaProcessor::padsFromTree (const juce::ValueTree& pads)
         p.followGroove = t.getProperty ("groove", true); p.mute = t.getProperty ("mute", false); p.solo = t.getProperty ("solo", false);
         p.sliceOn = t.getProperty ("slice", p.sliceOn); p.sliceCount = t.getProperty ("slices", p.sliceCount); p.sliceFadeMs = t.getProperty ("sfade", p.sliceFadeMs);
         p.lockMutate = t.getProperty ("mlock", p.lockMutate);
+        p.out = juce::jlimit (0, Sampler::kMaxOuts - 1, (int) t.getProperty ("out", 0));
 
         std::shared_ptr<const SampleSet> set;
         if (t.hasProperty ("pcm"))
@@ -708,6 +866,9 @@ void PullupSelectaProcessor::getStateInformation (juce::MemoryBlock& dest)
         root.setProperty ("bpm", internalBpm.load(), nullptr);
         root.setProperty ("coreFit", coreFitToRole, nullptr);
         root.setProperty ("coreSpan", coreSpanDb, nullptr);
+        root.setProperty ("corePunch", corePunch, nullptr).setProperty ("coreSub", coreSub, nullptr).setProperty ("coreKey", coreKey, nullptr);
+        juce::StringArray layers; for (int l : coreLayer) layers.add (juce::String (l));
+        root.setProperty ("coreLayers", layers.joinIntoString (","), nullptr);
         root.setProperty ("swing", sequencer.grooves()[kPresetSwingIndex].swing, nullptr);
         root.appendChild (patternsToTree(), nullptr);
         root.appendChild (padsToTree(), nullptr);
@@ -734,6 +895,14 @@ void PullupSelectaProcessor::setStateInformation (const void* data, int size)
     internalBpm = (double) root.getProperty ("bpm", 132.0);
     coreFitToRole = (bool) root.getProperty ("coreFit", true);
     coreSpanDb = (float) (double) root.getProperty ("coreSpan", 24.0);
+    corePunch = (float) (double) root.getProperty ("corePunch", 0.5);
+    coreSub = (float) (double) root.getProperty ("coreSub", 0.4);
+    coreKey = juce::jlimit (-1, 23, (int) root.getProperty ("coreKey", -1));
+    {
+        coreLayer.fill (-1);
+        const auto parts = juce::StringArray::fromTokens (root.getProperty ("coreLayers", "").toString(), ",", "");
+        for (int i = 0; i < kPads && i < parts.size(); ++i) coreLayer[(size_t) i] = parts[i].getIntValue();
+    }
     {
         const juce::ScopedLock sl (modelLock);
         sampler.allNotesOff();
@@ -785,6 +954,9 @@ void PullupSelectaProcessor::setStateInformation (const void* data, int size)
         refreshBaselines();
         sequencer.selectSlot ((int) root.getProperty ("slot", 0), true);
     }
+    // The saved pad settings win over the saved parameter values; make the DAW's view match them
+    for (auto& row : padLast) for (auto& v : row) v = std::numeric_limits<float>::quiet_NaN();
+    syncPadParamsToHost();
     juce::MessageManager::callAsync ([alive = std::weak_ptr<int> (lifetime), this]
     {
         if (! alive.expired() && onStateRestored) onStateRestored();

@@ -778,7 +778,22 @@ void PullupSelectaEditor::buildTopBar()
         spanBar = std::make_unique<ParamBar> ("SPAN", juce::NormalisableRange<double> (0, 60, 1), 24, [] (double v) { return juce::String ((int) v) + " dB"; });
         spanBar->get = [this] { return (double) proc.coreSpanDb; };
         spanBar->set = [this] (double v) { proc.coreSpanDb = (float) v; };
-        spanBar->commit = [this] { if (proc.coreFitToRole && proc.core) { for (int p = 0; p < kPads; ++p) if (proc.padFromCore[(size_t) p]) proc.applyCorePad (p); refreshAll(); } };
+        spanBar->commit = [this] { if (proc.coreFitToRole) refitRecordedPads(); };
+        punchBar = std::make_unique<ParamBar> ("PUNCH", juce::NormalisableRange<double> (0, 1, 0.01), 0.5, [] (double v) { return juce::String (juce::roundToInt (v * 100)) + "%"; });
+        punchBar->get = [this] { return (double) proc.corePunch; };
+        punchBar->set = [this] (double v) { proc.corePunch = (float) v; };
+        punchBar->commit = [this] { if (proc.coreFitToRole) refitRecordedPads(); };
+        punchBar->setTooltip ("Transient shaping (Fit to role): lifts each hit's attack (kicks and snares up to 6 dB) and tightens its tail");
+        subBar = std::make_unique<ParamBar> ("SUB", juce::NormalisableRange<double> (0, 1, 0.01), 0.4, [] (double v) { return juce::String (juce::roundToInt (v * 100)) + "%"; });
+        subBar->get = [this] { return (double) proc.coreSub; };
+        subBar->set = [this] (double v) { proc.coreSub = (float) v; };
+        subBar->commit = [this] { if (proc.coreFitToRole) refitRecordedPads(); };
+        subBar->setTooltip ("A sine sub under recorded kicks, at the kick's own pitch with a short drop (Fit to role)");
+        keyB.getProperties().set ("bare", true);
+        keyB.setTooltip ("Tunes recorded kicks, toms and tones to the nearest note of the track's key (at most a semitone)");
+        keyB.onClick = [this] { showKeyMenu(); };
+        outsB.setTooltip ("Send pads to separate outputs (turn on outputs 2-8 in your DAW first)");
+        outsB.onClick = [this] { showOutputMenu (-1, outsB); };
         spanBar->setTooltip ("How much quieter the brightest sounds sit than the lowest ones (Fit to role)");
         sensBar = std::make_unique<ParamBar> ("SENSITIVITY", juce::NormalisableRange<double> (0, 1, 0.01), 0.5, [] (double v) { return juce::String (juce::roundToInt (v * 100)) + "%"; });
         sensBar->get = [this] { return (double) proc.coreSensitivity; };
@@ -788,7 +803,8 @@ void PullupSelectaEditor::buildTopBar()
         varBar->get = [this] { return (double) proc.coreVariety; };
         varBar->set = [this] (double v) { proc.coreVariety = (float) v; };
         varBar->setTooltip ("Higher keeps the pads from sounding alike. Applies the next time pads are filled.");
-        for (auto* c : std::initializer_list<juce::Component*> { &synthKitB, &recKitB, &kitBankAB, &kitBankBB, &fitT, spanBar.get(), sensBar.get(), varBar.get() }) addChildComponent (c);
+        for (auto* c : std::initializer_list<juce::Component*> { &synthKitB, &recKitB, &kitBankAB, &kitBankBB, &fitT, spanBar.get(), sensBar.get(), varBar.get(),
+                                                                 punchBar.get(), subBar.get(), &keyB, &outsB }) addChildComponent (c);
 
         // One row per pad: choices 1-8, type, then Tune, Decay, Level and Pan
         for (int i = 0; i < 8; ++i)
@@ -799,14 +815,23 @@ void PullupSelectaEditor::buildTopBar()
                 auto& ch = row.chips[(size_t) c];
                 ch.setButtonText (juce::String (c + 1));
                 ch.getProperties().set ("hex", true);
-                ch.setTooltip ("Choice " + juce::String (c + 1) + " from the recording (1 = best match)");
-                ch.onClick = [this, i, c] { const int pad = kitBank * 8 + i; selPad = pad; showMessage (proc.setCoreChoice (pad, c)); refreshAll(); };
+                ch.setTooltip ("Choice " + juce::String (c + 1) + " from the recording (1 = best match). Shift-click to layer it under the pad's sound.");
+                ch.onClick = [this, i, c]
+                {
+                    const int pad = kitBank * 8 + i; selPad = pad;
+                    showMessage (juce::ModifierKeys::getCurrentModifiers().isShiftDown() ? proc.toggleCoreLayer (pad, c) : proc.setCoreChoice (pad, c));
+                    refreshAll();
+                };
                 addChildComponent (ch);
             }
             row.typeB.getProperties().set ("bare", true);
             row.typeB.setTooltip ("The type this pad asks the recording for; click to pick it again as another type");
             row.typeB.onClick = [this, i] { showRetakeMenuFor (kitBank * 8 + i, kitRows[(size_t) i].typeB); };
             addChildComponent (row.typeB);
+            row.outB.getProperties().set ("bare", true);
+            row.outB.setTooltip ("Which output this pad plays on (outputs 2-8 must be turned on in your DAW)");
+            row.outB.onClick = [this, i] { showOutputMenu (kitBank * 8 + i, kitRows[(size_t) i].outB); };
+            addChildComponent (row.outB);
             auto padOf = [this, i] { return (size_t) (kitBank * 8 + i); };
             auto bar = [&] (int k, const char* l, juce::NormalisableRange<double> r, double rs, std::function<juce::String (double)> f, bool bi,
                             std::function<double (const PadParams&)> gf, std::function<void (PadParams&, double)> sf)
@@ -1859,7 +1884,7 @@ void PullupSelectaEditor::paint (juce::Graphics& g)
         }
         g.setFont (juce::FontOptions (Col::mono(), 11.f, juce::Font::plain));
         g.setColour (Col::mute);
-        g.drawText (U8 ("click a name = hear it \xc2\xb7 numbers = choices from the recording (1 = best match) \xc2\xb7 type = pick it again as another type \xc2\xb7 drag the bars, double-click to reset"),
+        g.drawText (U8 ("click a name = hear it \xc2\xb7 numbers = choices (1 = best match), shift-click = layer it under (+) \xc2\xb7 type = pick again as another type \xc2\xb7 OUT = output \xc2\xb7 bars: drag, double-click resets"),
                     kitRowsArea.getX(), kitRowsArea.getBottom() + 2, kitRowsArea.getWidth(), 16, juce::Justification::centredLeft);
         if (proc.isCoreAnalysing())
         {
@@ -2007,12 +2032,13 @@ void PullupSelectaEditor::setBottomTab (int t)
     macrosTabB.setToggleState (t == 0, juce::dontSendNotification);
     kitTabB.setToggleState (t == 1, juce::dontSendNotification);
     for (auto* c : std::initializer_list<juce::Component*> { &coreMap, &coreInfo, &coreLoadB, &coreReB, &synthKitB, &recKitB, &kitBankAB, &kitBankBB, &fitT,
-                                                            spanBar.get(), sensBar.get(), varBar.get() })
+                                                            spanBar.get(), sensBar.get(), varBar.get(), punchBar.get(), subBar.get(), &keyB, &outsB })
         c->setVisible (t == 1);
     for (auto& row : kitRows)
     {
         for (auto& c : row.chips) c.setVisible (t == 1);
         row.typeB.setVisible (t == 1);
+        row.outB.setVisible (t == 1);
         for (auto& b : row.bars) b->setVisible (t == 1);
     }
     refreshKitRows();
@@ -2032,9 +2058,16 @@ void PullupSelectaEditor::layoutKit (juce::Rectangle<int> r)
     coreReB.setBounds (row1.removeFromLeft (120)); row1.removeFromLeft (8);
     kitBankAB.setBounds (row1.removeFromLeft (66)); kitBankBB.setBounds (row1.removeFromLeft (66));
     varBar->setBounds (row1.removeFromRight (120)); row1.removeFromRight (12);
-    sensBar->setBounds (row1.removeFromRight (120)); row1.removeFromRight (12);
-    spanBar->setBounds (row1.removeFromRight (120)); row1.removeFromRight (8);
-    fitT.setBounds (row1.removeFromRight (120));
+    sensBar->setBounds (row1.removeFromRight (120));
+    r.removeFromTop (6);
+    // Fit to role and its club-punch settings, then output routing
+    auto row2 = r.removeFromTop (26);
+    fitT.setBounds (row2.removeFromLeft (120)); row2.removeFromLeft (8);
+    spanBar->setBounds (row2.removeFromLeft (120)); row2.removeFromLeft (12);
+    punchBar->setBounds (row2.removeFromLeft (120)); row2.removeFromLeft (12);
+    subBar->setBounds (row2.removeFromLeft (120)); row2.removeFromLeft (16);
+    keyB.setBounds (row2.removeFromLeft (150));
+    outsB.setBounds (row2.removeFromRight (110));
     r.removeFromTop (6);
     dropArea = r.removeFromTop (30);
     coreInfo.setBounds (r.removeFromTop (22));
@@ -2049,7 +2082,8 @@ void PullupSelectaEditor::layoutKit (juce::Rectangle<int> r)
         for (auto& c : kr.chips) c.setBounds (row.removeFromLeft (24).reduced (0, 3));
         row.removeFromLeft (10);
         kr.typeB.setBounds (row.removeFromLeft (110).reduced (0, 2));
-        row.removeFromLeft (14);
+        kr.outB.setBounds (row.removeFromLeft (64).reduced (0, 2));
+        row.removeFromLeft (10);
         const int bw = (row.getWidth() - 3 * 16) / 4;
         for (auto& b : kr.bars) { b->setBounds (row.removeFromLeft (bw).withTrimmedTop (1)); row.removeFromLeft (16); }
     }
@@ -2520,6 +2554,7 @@ void PullupSelectaEditor::refreshKitRows()
     kitBankAB.setToggleState (kitBank == 0, juce::dontSendNotification);
     kitBankBB.setToggleState (kitBank == 1, juce::dontSendNotification);
     fitT.setToggleState (proc.coreFitToRole, juce::dontSendNotification);
+    keyB.setButtonText ("KEY " + (proc.coreKey < 0 ? juce::String ("off") : PullupSelectaProcessor::keyNames()[proc.coreKey]) + juce::String::fromUTF8 (" \xe2\x96\xbe"));
     for (int i = 0; i < 8; ++i)
     {
         auto& row = kitRows[(size_t) i];
@@ -2530,11 +2565,78 @@ void PullupSelectaEditor::refreshKitRows()
         {
             row.chips[(size_t) c].setEnabled (c < n);
             row.chips[(size_t) c].setToggleState (k && proc.padFromCore[(size_t) pad] && k->selected == c, juce::dontSendNotification);
+            const bool layered = k && proc.padFromCore[(size_t) pad] && proc.coreLayer[(size_t) pad] == c;
+            row.chips[(size_t) c].setButtonText ((layered ? "+" : "") + juce::String (c + 1));
         }
+        const int o = proc.sampler.params[(size_t) pad].out;
+        row.outB.setButtonText ("OUT " + (o == 0 ? juce::String ("M") : juce::String (o + 1)) + juce::String::fromUTF8 (" \xe2\x96\xbe"));
         row.typeB.setButtonText (k ? juce::String (chopper::typeName (k->role)) + juce::String::fromUTF8 (" \xe2\x96\xbe") : PullupSelectaProcessor::padRoleName (pad));
         row.typeB.setEnabled (has);
         for (auto& b : row.bars) b->repaint();
     }
+}
+
+void PullupSelectaEditor::refitRecordedPads()
+{
+    if (! proc.core) return;
+    int n = 0;
+    for (int p = 0; p < kPads; ++p) if (proc.padFromCore[(size_t) p] && proc.applyCorePad (p).isEmpty()) ++n;
+    if (n > 0) showMessage (juce::String (n) + " recorded pads refitted.");
+    refreshAll();
+}
+
+void PullupSelectaEditor::showKeyMenu()
+{
+    juce::PopupMenu m, mi, ma;
+    m.addItem (1, "Off: keep each sound's own pitch", true, proc.coreKey < 0);
+    const auto names = PullupSelectaProcessor::keyNames();
+    for (int k = 0; k < 12; ++k) mi.addItem (k + 2, names[k], true, proc.coreKey == k);
+    for (int k = 12; k < 24; ++k) ma.addItem (k + 2, names[k], true, proc.coreKey == k);
+    m.addSubMenu ("Minor", mi);
+    m.addSubMenu ("Major", ma);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (keyB), [this] (int id)
+    {
+        if (id <= 0) return;
+        proc.coreKey = id - 2;
+        refitRecordedPads();
+        juce::StringArray moved;
+        for (int p = 0; p < kPads; ++p)
+            if (std::abs (proc.coreKeyShift[(size_t) p]) > 0.05f)
+                moved.add ("pad " + juce::String (p + 1) + " " + (proc.coreKeyShift[(size_t) p] > 0 ? "+" : "") + juce::String (proc.coreKeyShift[(size_t) p], 2) + " st");
+        showMessage (proc.coreKey < 0 ? juce::String ("Key off: sounds keep their own pitch.")
+                                      : "Key " + PullupSelectaProcessor::keyNames()[proc.coreKey] + (moved.isEmpty() ? juce::String (": nothing needed moving.") : ": " + moved.joinIntoString (", ")));
+    });
+}
+
+void PullupSelectaEditor::showOutputMenu (int pad, juce::Component& target)
+{
+    juce::PopupMenu m;
+    int enabled = 0;
+    for (int b = 1; b < proc.getBusCount (false); ++b) if (auto* bus = proc.getBus (false, b); bus && bus->isEnabled()) ++enabled;
+    if (pad >= 0)
+    {
+        m.addSectionHeader ("Pad " + juce::String (pad + 1) + " plays on");
+        const int cur = proc.sampler.params[(size_t) pad].out;
+        for (int o = 0; o < ps::Sampler::kMaxOuts; ++o)
+        {
+            const bool on = o == 0 || (proc.getBus (false, o) && proc.getBus (false, o)->isEnabled());
+            m.addItem (o + 1, (o == 0 ? juce::String ("Main (1)") : "Output " + juce::String (o + 1)) + (on ? juce::String() : juce::String ("  (off in the DAW: plays on Main)")), true, cur == o);
+        }
+        m.addSeparator();
+    }
+    m.addSectionHeader ("All pads");
+    m.addItem (101, "All on Main");
+    m.addItem (102, "By group: kicks 2, snares and claps 3, hats 4, shaker 5, rim 6, toms and perc 7, textures 8");
+    m.addItem (103, "Pads 1-8 on outputs 1-8");
+    m.addSeparator();
+    m.addItem (-1, enabled > 0 ? juce::String (enabled) + " extra output(s) on in the DAW" : juce::String ("Outputs 2-8 are off: turn them on in your DAW's plugin I/O settings"), false);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target), [this, pad] (int id)
+    {
+        if (id <= 0) return;
+        if (id > 100) { proc.routeOutputs (id - 101); showMessage (id == 101 ? "All pads on Main." : id == 102 ? "Pads sent to outputs by group." : "Pads 1-8 on outputs 1-8; Bank B on Main."); }
+        else { proc.edit ([&] { proc.sampler.params[(size_t) pad].out = id - 1; }); showMessage ("Pad " + juce::String (pad + 1) + " on " + (id == 1 ? juce::String ("Main") : "output " + juce::String (id)) + "."); }
+        refreshKitRows();
+    });
 }
 
 void PullupSelectaEditor::showRetakeMenuFor (int pad, juce::Component& target)

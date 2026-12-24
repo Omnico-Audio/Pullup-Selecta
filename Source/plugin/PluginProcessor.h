@@ -117,7 +117,21 @@ public:
     /** Puts the built-in synth kit back on every pad. */
     void useSynthKit();
     /** Fit to role (in place): role filter, spectral-slope level and gentle compression; returns a one-line summary. */
-    static juce::String fitToRole (juce::AudioBuffer<float>& b, double sr, chopper::SoundType role, float spanDb);
+    static juce::String fitToRole (juce::AudioBuffer<float>& b, double sr, chopper::SoundType role, float spanDb, float punch = 0.5f, float sub = 0.f);
+    // Club punch (1.15)
+    float corePunch = 0.5f;      // transient shaping amount 0..1
+    float coreSub = 0.4f;        // sine sub under kicks 0..1
+    int coreKey = -1;            // -1 off, 0-11 C..B minor, 12-23 C..B major: kicks, toms and tones are tuned to it
+    std::array<int, ps::kPads> coreLayer;   // a second choice layered under the pad's sound (index into its candidates), -1 none
+    std::array<float, ps::kPads> coreKeyShift {}; // semitones the pad was moved to sit in the key (for the UI)
+    /** Shift-click a choice: layers it under the pad's sound, or removes the layer. */
+    juce::String toggleCoreLayer (int pad, int choice);
+    static juce::StringArray keyNames();
+    static float detectPitch (const juce::AudioBuffer<float>& b, double sr, float lo, float hi, float& confidence);
+    static float semitonesToKey (float hz, int key);
+    static void resampleBySemitones (juce::AudioBuffer<float>& b, float st);
+    static float attackTargetDb (chopper::SoundType role, float spanDb);
+    static float loudestWindowDb (const juce::AudioBuffer<float>& b, double sr, double seconds);
 
     /** What each pad asks the core recording for (Kick pad -> low hit, C.Hat -> high hit, and so on). */
     static std::vector<chopper::SoundType> corePadRoles();
@@ -151,7 +165,24 @@ public:
     std::function<void()> onStateRestored;
     std::shared_ptr<int> lifetime = std::make_shared<int> (0);
 
+    // Per-pad automation (1.15): tune, decay, level, pan and mute for every pad, as DAW parameters
+    static constexpr int kPadAuto = 5;
+    static juce::String padParamID (int pad, int k);          // e.g. "p1_tune"
+    float padValue (int pad, int k) const;
+    /** Message thread: push pad settings changed inside the plugin to the DAW (runs on a timer, and after loading). */
+    void syncPadParamsToHost();
+    /** Output routing: 0 all to main, 1 by group, 2 Bank A pads on outputs 1-8. */
+    void routeOutputs (int mode);
+    static int feelForRole (chopper::SoundType);
+    std::array<std::atomic<int>, ps::kPads> padFeel {};
+
 private:
+    static BusesProperties makeBuses();
+    void applyPadAutomation();
+    std::array<std::array<std::atomic<float>*, kPadAuto>, ps::kPads> padRaw {};
+    std::array<std::array<juce::RangedAudioParameter*, kPadAuto>, ps::kPads> padParam {};
+    std::array<std::array<std::atomic<float>, kPadAuto>, ps::kPads> padLast {};
+    struct SyncTimer : juce::Timer { PullupSelectaProcessor& p; explicit SyncTimer (PullupSelectaProcessor& o) : p (o) {} void timerCallback() override { p.syncPadParamsToHost(); } } syncTimer { *this };
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void initPads();
 
