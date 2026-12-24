@@ -4,6 +4,12 @@ Each version installs as its own plugin, named with its version (for example **P
 
 Downloads: the repo's **Releases** page has a zip for each version, containing the VST3 and the standalone app.
 
+## 1.14 — JUCE licence instead of AGPL
+
+Plugin name `Pullup Selecta 1.14` · plugin code `Ps1e` · bundle ID `com.omnicoaudio.pullupselecta.v1-14`
+
+- **Licence.** The AGPL-3.0 from 1.13 is withdrawn. Pullup Selecta uses JUCE under the commercial JUCE licence (JUCE 9 EULA). `LICENSE` is removed and release zips no longer include it. Nothing else changes.
+
 ## 1.13 — Licence, Windows build, MIDI out declared
 
 Plugin name `Pullup Selecta 1.13` · plugin code `Ps1d` · bundle ID `com.omnicoaudio.pullupselecta.v1-13`

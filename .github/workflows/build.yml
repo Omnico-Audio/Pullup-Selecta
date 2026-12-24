@@ -36,7 +36,6 @@ jobs:
           mkdir -p "dist/Pullup Selecta $PS_VERSION"
           cp -R build/PullupSelecta_artefacts/Release/VST3/*.vst3 "dist/Pullup Selecta $PS_VERSION/"
           cp -R build/PullupSelecta_artefacts/Release/Standalone/*.app "dist/Pullup Selecta $PS_VERSION/"
-          cp LICENSE "dist/Pullup Selecta $PS_VERSION/"
           cd dist && ditto -c -k --keepParent "Pullup Selecta $PS_VERSION" "PullupSelecta-$PS_VERSION-macOS-arm64.zip"
       - uses: actions/upload-artifact@v4
         with:
@@ -64,7 +63,6 @@ jobs:
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           Copy-Item -Recurse build/PullupSelecta_artefacts/Release/VST3/*.vst3 $dir
           Copy-Item build/PullupSelecta_artefacts/Release/Standalone/*.exe $dir
-          Copy-Item LICENSE $dir
           Compress-Archive -Path $dir -DestinationPath "dist/PullupSelecta-$env:PS_VERSION-Windows-x64.zip"
       - uses: actions/upload-artifact@v4
         with:

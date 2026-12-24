@@ -1,6 +1,6 @@
 # Pullup Selecta
 
-A 16-pad, drums-only UK garage sampler and step sequencer, built with JUCE. It's a free, open-source VST3 and standalone app for macOS (Apple Silicon) and Windows (x64), licensed under the AGPL-3.0.
+A 16-pad, drums-only UK garage sampler and step sequencer, built with JUCE. It's a VST3 and standalone app for macOS (Apple Silicon) and Windows (x64).
 
 **Status: Phase 1 (core plugin).** The sequencer, sampler, presets and state saving all work and are tested. The full Phase 2 feature set (Chop Composer, Ghost Notes, Rewind, drop macros, swing heatmap, send effects, sidechain duck, kit bank, undo, MIDI drag-out) is still to come. See the project spec for the roadmap.
 
@@ -83,6 +83,6 @@ cmake -B build -DPS_BUILD_PLUGIN=OFF && cmake --build build && ctest --test-dir 
 
 ## Licensing
 
-Pullup Selecta is licensed under the **GNU Affero General Public License v3.0 or later** (AGPL-3.0-or-later), from version 1.13. The full text is in [LICENSE](LICENSE), and each release zip includes a copy. This matches Mobius Selecta.
+Pullup Selecta is built on **JUCE**, used under the commercial JUCE licence ([JUCE 9 EULA](https://juce.com/legal/juce-9-licence/)) rather than the AGPLv3. The free Starter tier covers annual revenue or funding up to $20,000; above that, the EULA requires a paid tier (Indie up to $300,000, Pro beyond).
 
-Pullup Selecta is built on **JUCE**, which is dual-licensed under the AGPLv3 and the commercial JUCE licence ([JUCE 9 EULA](https://juce.com/legal/juce-9-licence/)). Releasing Pullup Selecta under the AGPLv3 with its source published uses JUCE under its AGPLv3 terms. Anyone who distributes a modified version must publish its source under the same licence. Kits and preset packs sold separately are not affected by this. For a closed-source edition, a commercial JUCE licence would be needed; get legal advice before choosing that route.
+The source is published on GitHub so CI builds are free, but it is not released under an open-source licence: © Omnico Audio, all rights reserved. Copies of the 1.13 release, which shipped with the AGPL text, stay under that licence for anyone who already has them; from 1.14 the AGPL no longer applies.
