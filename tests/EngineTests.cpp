@@ -108,8 +108,73 @@ static void testSwing()
     r.run (0.5);
     const auto t = r.times (4);
     CHECK (t.size() == 1);
-    // swung position = 0.66 of an 8th = 1.32 sixteenths
-    CHECK_NEAR ((double) t[0], 1.32 * r.samples16(), 1.0);
+    // At 120 BPM swing is capped at 62.5% (the short 16th stays >= 3/4 of a straight one): 1.25 sixteenths
+    CHECK_NEAR ((double) t[0], 1.25 * r.samples16(), 1.0);
+    // At 90 BPM the full 66% plays: 1.32 sixteenths
+    Rig slow; slow.bpm = 90;
+    slow.pats[0].rows[4].steps[1] = Step {};
+    slow.s.groove = 4; slow.s.grooveAmount = 1.0;
+    slow.run (0.5);
+    CHECK (slow.times (4).size() == 1 && std::abs ((double) slow.times (4)[0] - 1.32 * slow.samples16()) <= 1.0);
+    // At 140 BPM it stops at 58%
+    Rig fast; fast.bpm = 140;
+    fast.pats[0].rows[4].steps[1] = Step {};
+    fast.s.groove = 4; fast.s.grooveAmount = 1.0;
+    fast.run (0.3);
+    CHECK (fast.times (4).size() == 1 && std::abs ((double) fast.times (4)[0] - 1.16 * fast.samples16()) <= 1.0);
+    CHECK_NEAR (tempoSwingCap (110), 0.6425, 1e-9);
+}
+
+static void testHumanizeFeel()
+{
+    // Correlated drift: neighbouring hat hits move together far more than white jitter would,
+    // the kick never moves, and nothing passes the tempo cap
+    Rig r;
+    for (int i = 0; i < 16; ++i) { r.pats[0].rows[4].steps[i] = Step {}; if (i % 4 == 0) r.pats[0].rows[0].steps[i] = Step {}; }
+    r.flags[0].feel = Feel::Kick; r.flags[4].feel = Feel::Hat;
+    r.s.humanize = 1.0;
+    r.run (2.0 * 16); // 16 bars at 120
+    const auto h = r.times (4), k = r.times (0);
+    CHECK (h.size() >= 250);
+    std::vector<double> d;
+    for (size_t i = 0; i < h.size(); ++i) d.push_back (((double) h[i] - (double) i * r.samples16()) / r.sr * 1000.0);
+    double mean = 0; for (double x : d) mean += x; mean /= (double) d.size();
+    double var = 0, cov = 0, maxAbs = 0;
+    for (size_t i = 0; i < d.size(); ++i) { var += (d[i] - mean) * (d[i] - mean); maxAbs = std::max (maxAbs, std::abs (d[i])); if (i) cov += (d[i] - mean) * (d[i - 1] - mean); }
+    const double lag1 = cov / var;
+    CHECK (lag1 > 0.25);                   // white noise would sit near 0
+    CHECK (maxAbs <= 18.75 + 0.05);        // 0.15 x a 16th (125 ms) at 120 BPM
+    CHECK (std::sqrt (var / (double) d.size()) > 1.0);
+    for (size_t i = 0; i < k.size(); ++i) CHECK_NEAR ((double) k[i], (double) i * 4 * r.samples16(), 1.0);
+    // Same seed, same performance
+    Rig r2;
+    for (int i = 0; i < 16; ++i) r2.pats[0].rows[4].steps[i] = Step {};
+    r2.flags[4].feel = Feel::Hat; r2.s.humanize = 1.0;
+    r2.run (2.0 * 4);
+    const auto h2 = r2.times (4);
+    for (size_t i = 0; i < 64 && i < h2.size(); ++i) CHECK (h2[i] == h[i]);
+}
+
+static void testMultiOut()
+{
+    Sampler sm; sm.prepare (48000);
+    for (int p = 0; p < kPads; ++p) sm.samples[(size_t) p] = makeSampleSet (synthesizePlaceholder (placeholderSounds()[(size_t) p].key), Vintage::Off, placeholderSounds()[(size_t) p].key);
+    sm.params[0] = defaultPadParams (0); sm.params[4] = defaultPadParams (4);
+    sm.params[0].out = 1; sm.busComp = false;
+    std::vector<float> l0 (4800), r0 (4800), l1 (4800), r1 (4800);
+    float* ls[] { l0.data(), l1.data() }; float* rs[] { r0.data(), r1.data() };
+    TriggerEvent k; k.pad = 0; sm.trigger (k, 0);
+    TriggerEvent h; h.pad = 4; sm.trigger (h, 0);
+    sm.render (ls, rs, 2, 4800);
+    auto energy = [] (const std::vector<float>& v) { double e = 0; for (float x : v) e += x * x; return e; };
+    CHECK (energy (l1) > 0.1);                 // the kick went to output 2
+    CHECK (energy (l0) > 0.001);               // the hat stayed on main
+    // With output 2 disabled the kick falls back to main
+    std::vector<float> m0 (4800), n0 (4800);
+    float* ls2[] { m0.data(), nullptr }; float* rs2[] { n0.data(), nullptr };
+    sm.trigger (k, 0);
+    sm.render (ls2, rs2, 2, 4800);
+    CHECK (energy (m0) > 0.1);
 }
 
 static void testTriplets()
@@ -470,6 +535,8 @@ int main()
     testPatternTools();
     testStraightTiming();
     testSwing();
+    testHumanizeFeel();
+    testMultiOut();
     testTriplets();
     testPolymeter();
     testRatchetAndProbability();

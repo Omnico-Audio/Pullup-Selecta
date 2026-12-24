@@ -288,21 +288,25 @@ private:
     std::array<juce::TextButton, 10> rateB;
     juce::TextButton macrosTabB { "Macros" }, kitTabB { "Kit" };
     int bottomTab = 0;
-    static constexpr int kitH = 26 + 6 + 30 + 22 + 74 + 26 + 8 * 30 + 20;
+    static constexpr int kitH = 26 + 6 + 26 + 6 + 30 + 22 + 74 + 26 + 8 * 30 + 20;
     juce::Rectangle<int> bottomTabArea, dropArea;
     void setBottomTab (int t);
     // Kit tab rows, one per pad of the chosen bank: choices from the recording, type, Tune, Decay, Level, Pan
     struct KitRow
     {
         std::array<juce::TextButton, 8> chips;
-        juce::TextButton typeB;
+        juce::TextButton typeB, outB;
         std::array<std::unique_ptr<ParamBar>, 4> bars;
     };
     std::array<KitRow, 8> kitRows;
     int kitBank = 0;
     juce::TextButton synthKitB { "Synth kit" }, recKitB { "From recording" }, kitBankAB { "Bank A" }, kitBankBB { "Bank B" };
     juce::ToggleButton fitT { "Fit to role" };
-    std::unique_ptr<ParamBar> spanBar, sensBar, varBar;
+    std::unique_ptr<ParamBar> spanBar, sensBar, varBar, punchBar, subBar;
+    juce::TextButton keyB, outsB { "Outputs" };
+    void showOutputMenu (int pad, juce::Component& target); // pad -1 = routing for all pads
+    void showKeyMenu();
+    void refitRecordedPads();
     juce::Rectangle<int> kitRowsArea;
     void refreshKitRows();
     void showRetakeMenuFor (int pad, juce::Component& target);

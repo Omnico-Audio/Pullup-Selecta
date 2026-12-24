@@ -22,7 +22,27 @@ struct PadFlags
 {
     bool mute = false, solo = false, followGroove = true;
     float accentBoost = 0.25f;
+    int feel = 4;          // timing feel lane: Feel::Kick, Snare, Hat, Shaker, Perc
 };
+
+/** Timing-feel lanes (Nodal research 04, section 4.2): how much correlated drift each kind of sound gets. */
+namespace Feel { enum : int { Kick, Snare, Hat, Shaker, Perc }; }
+
+/** Voss-McCartney pink (1/f) noise, about unit variance, advanced once per event. Real-time safe. */
+struct PinkNoise
+{
+    double rows[8] {};
+    double sum = 0;
+    uint32_t counter = 0, rng = 1;
+    void reset (uint32_t seed);
+    double next();
+private:
+    double white();
+};
+
+/** Swing as a fraction of the 8th (0.5 straight) capped by tempo so the short 16th stays at least
+    3/4 of a straight one: about 66% below 100 BPM, 62.5% at 120, 58% from 135 (research 04, section 5). */
+double tempoSwingCap (double bpm);
 
 struct SeqSettings
 {
@@ -109,6 +129,12 @@ private:
     double expectedTick = 0;
     bool wasRunning = false, lastArm = false;
     uint32_t probState = 0x9E3779B9u;
+    double curBpm = 120;
+    std::array<PinkNoise, kPads> driftT, driftV; // per-lane timing and velocity drift
+    PinkNoise hand;                              // shared by hats and shakers: one "hand"
+    double handValue = 0;
+    int64_t lastHandTick = -1;
+    void resetDrift (uint32_t seed, int64_t phrase);
 
     std::vector<TriggerEvent> queue; // sorted by sample time
 };

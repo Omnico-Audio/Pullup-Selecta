@@ -7,6 +7,7 @@ using chopper::SoundType;
 
 PullupSelectaProcessor::~PullupSelectaProcessor()
 {
+    syncTimer.stopTimer();
     cancelCoreAnalysis();
     joinCoreThread();
 }
@@ -107,7 +108,7 @@ void PullupSelectaProcessor::analyseCore (const juce::File& file, std::function<
         juce::MessageManager::callAsync ([this, alive, session, err, done]
         {
             if (alive.expired()) return;
-            if (session) { core = session; padFromCore.fill (false); }
+            if (session) { core = session; padFromCore.fill (false); coreLayer.fill (-1); }
             coreRunning = false;
             if (done) done (session ? juce::String() : err);
         });
@@ -123,6 +124,8 @@ juce::String PullupSelectaProcessor::coreSliceLabel (int sliceIndex) const
     const int m = (int) (t / 60);
     return juce::String (chopper::typeName (s.type)) + " " + juce::String (m) + ":" + juce::String (t - m * 60, 1).paddedLeft ('0', 4);
 }
+
+static int onsetOf (const juce::AudioBuffer<float>& b);
 
 juce::String PullupSelectaProcessor::applyCorePad (int pad)
 {
@@ -149,7 +152,45 @@ juce::String PullupSelectaProcessor::applyCorePad (int pad)
             const int fade = juce::jmin (maxN, (int) (a.sampleRate * 0.008));
             for (int c = 0; c < a.buffer.getNumChannels(); ++c) a.buffer.applyGainRamp (c, maxN - fade, fade, 1.f, 0.f);
         }
-        if (coreFitToRole) fitToRole (a.buffer, a.sampleRate, role, coreSpanDb);
+        // Layer: a second choice from the recording under this one, onsets lined up, 4 dB down
+        const auto& slot = core->getResult().kit[(size_t) pad];
+        const int li = coreLayer[(size_t) pad];
+        if (li >= 0 && li < (int) slot.candidates.size() && li != slot.selected)
+        {
+            auto la = core->renderSlice (slot.candidates[(size_t) li], raw);
+            if (la.isValid() && std::abs (la.sampleRate - a.sampleRate) < 1)
+            {
+                const int oa = onsetOf (a.buffer), ol = onsetOf (la.buffer);
+                float pa = 0, pl = 0;
+                for (int c = 0; c < a.buffer.getNumChannels(); ++c) pa = juce::jmax (pa, a.buffer.getMagnitude (c, 0, a.buffer.getNumSamples()));
+                for (int c = 0; c < la.buffer.getNumChannels(); ++c) pl = juce::jmax (pl, la.buffer.getMagnitude (c, 0, la.buffer.getNumSamples()));
+                const float g = pl > 1e-6f ? pa / pl * juce::Decibels::decibelsToGain (-4.f) : 0.f;
+                for (int c = 0; c < a.buffer.getNumChannels(); ++c)
+                {
+                    const float* src = la.buffer.getReadPointer (juce::jmin (c, la.buffer.getNumChannels() - 1));
+                    for (int i = 0; i < a.buffer.getNumSamples(); ++i)
+                    {
+                        const int j = i - oa + ol;
+                        if (j >= 0 && j < la.buffer.getNumSamples()) a.buffer.addSample (c, i, src[j] * g);
+                    }
+                }
+            }
+        }
+        // Key: move kicks, toms and tones to the nearest note of the track's key (at most a semitone)
+        coreKeyShift[(size_t) pad] = 0;
+        if (coreKey >= 0 && (role == SoundType::LowHit || role == SoundType::TonalHit || role == SoundType::Tone))
+        {
+            float conf = 0;
+            const float hz = role == SoundType::LowHit ? detectPitch (a.buffer, a.sampleRate, 35.f, 160.f, conf)
+                                                       : detectPitch (a.buffer, a.sampleRate, 60.f, 1000.f, conf);
+            if (conf >= 0.5f && hz > 0)
+            {
+                const float st = semitonesToKey (hz, coreKey);
+                resampleBySemitones (a.buffer, st);
+                coreKeyShift[(size_t) pad] = st;
+            }
+        }
+        if (coreFitToRole) fitToRole (a.buffer, a.sampleRate, role, coreSpanDb, corePunch, role == SoundType::LowHit ? coreSub : 0.f);
         else
         {
             chopper::LevelSettings ls; // the plain spectral-slope level match, as before Fit to role
@@ -212,6 +253,7 @@ juce::String PullupSelectaProcessor::setCoreChoice (int pad, int choice)
     auto k = core->getResult().kit[(size_t) pad];
     if (! juce::isPositiveAndBelow (choice, (int) k.candidates.size())) return {};
     k.selected = choice;
+    if (coreLayer[(size_t) pad] == choice) coreLayer[(size_t) pad] = -1;
     core->setSlot (pad, k);
     const auto msg = applyCorePad (pad);
     return msg.isNotEmpty() ? msg : "Pad " + juce::String (pad + 1) + ": " + coreSliceLabel (k.sliceIndex()) + " (choice " + juce::String (choice + 1)
@@ -223,6 +265,7 @@ juce::String PullupSelectaProcessor::retakeAs (int pad, SoundType type)
     if (! core) return "Load a core recording first.";
     auto k = core->pickForRole (pad, type);
     if (k.candidates.empty()) return "No " + juce::String (chopper::typeName (type)) + " sounds in this recording.";
+    coreLayer[(size_t) pad] = -1; // new candidates: the old layer index means something else now
     core->setSlot (pad, k);
     const auto msg = applyCorePad (pad);
     return msg.isNotEmpty() ? msg : "Pad " + juce::String (pad + 1) + " retaken as " + chopper::typeName (type) + ": " + coreSliceLabel (k.sliceIndex()) + ".";
@@ -236,6 +279,7 @@ juce::String PullupSelectaProcessor::assignCoreSlice (int pad, int sliceIndex)
     k.candidates.erase (std::remove (k.candidates.begin(), k.candidates.end(), sliceIndex), k.candidates.end());
     k.candidates.insert (k.candidates.begin(), sliceIndex);
     k.selected = 0;
+    coreLayer[(size_t) pad] = -1;
     core->setSlot (pad, k);
     const auto msg = applyCorePad (pad);
     return msg.isNotEmpty() ? msg : "Pad " + juce::String (pad + 1) + ": " + coreSliceLabel (sliceIndex) + ".";
@@ -284,6 +328,9 @@ namespace
                 case 0: b0 = (1 + cw) / 2; b1 = -(1 + cw); b2 = (1 + cw) / 2; a0 = 1 + al; a1 = -2 * cw; a2 = 1 - al; break;      // high-pass
                 case 1: b0 = (1 - cw) / 2; b1 = 1 - cw; b2 = (1 - cw) / 2; a0 = 1 + al; a1 = -2 * cw; a2 = 1 - al; break;          // low-pass
                 case 2: b0 = 1 + al * A; b1 = -2 * cw; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * cw; a2 = 1 - al / A; break;   // peak
+                case 4: { const double s2 = 2 * std::sqrt (A) * al;                                                              // high shelf
+                    b0 = A * ((A + 1) + (A - 1) * cw + s2); b1 = -2 * A * ((A - 1) + (A + 1) * cw); b2 = A * ((A + 1) + (A - 1) * cw - s2);
+                    a0 = (A + 1) - (A - 1) * cw + s2; a1 = 2 * ((A - 1) - (A + 1) * cw); a2 = (A + 1) - (A - 1) * cw - s2; break; }
                 default: { const double s2 = 2 * std::sqrt (A) * al;                                                              // low shelf
                     b0 = A * ((A + 1) - (A - 1) * cw + s2); b1 = 2 * A * ((A - 1) - (A + 1) * cw); b2 = A * ((A + 1) - (A - 1) * cw - s2);
                     a0 = (A + 1) + (A - 1) * cw + s2; a1 = -2 * ((A - 1) + (A + 1) * cw); a2 = (A + 1) + (A - 1) * cw - s2; }
@@ -305,7 +352,107 @@ namespace
     };
 }
 
-juce::String PullupSelectaProcessor::fitToRole (juce::AudioBuffer<float>& b, double sr, SoundType role, float spanDb)
+static int onsetOf (const juce::AudioBuffer<float>& b)
+{
+    float pk = 0;
+    for (int c = 0; c < b.getNumChannels(); ++c) pk = juce::jmax (pk, b.getMagnitude (c, 0, b.getNumSamples()));
+    for (int i = 0; i < b.getNumSamples(); ++i)
+        for (int c = 0; c < b.getNumChannels(); ++c)
+            if (std::abs (b.getSample (c, i)) >= 0.1f * pk) return i;
+    return 0;
+}
+
+float PullupSelectaProcessor::detectPitch (const juce::AudioBuffer<float>& b, double sr, float lo, float hi, float& confidence)
+{
+    // Normalised autocorrelation of the body (from 10 ms after the onset, up to 250 ms), mono
+    confidence = 0;
+    const int start = onsetOf (b) + (int) (0.010 * sr);
+    const int len = juce::jmin (b.getNumSamples() - start, (int) (0.25 * sr));
+    const int minLag = (int) (sr / hi), maxLag = (int) (sr / lo);
+    if (len < maxLag * 2 || minLag < 2) return 0;
+    std::vector<float> x ((size_t) len);
+    for (int i = 0; i < len; ++i)
+    {
+        float v = 0;
+        for (int c = 0; c < b.getNumChannels(); ++c) v += b.getSample (c, start + i);
+        x[(size_t) i] = v;
+    }
+    const int win = len - maxLag - 2;
+    double e0 = 0;
+    for (int i = 0; i < win; ++i) e0 += (double) x[(size_t) i] * x[(size_t) i];
+    if (e0 < 1e-9) return 0;
+    std::vector<double> r ((size_t) maxLag + 2, 0.0);
+    for (int lag = minLag; lag <= maxLag + 1; ++lag)
+    {
+        double acc = 0, el = 0;
+        for (int i = 0; i < win; ++i) { acc += (double) x[(size_t) i] * x[(size_t) (i + lag)]; el += (double) x[(size_t) (i + lag)] * x[(size_t) (i + lag)]; }
+        r[(size_t) lag] = acc / std::sqrt (e0 * el + 1e-12);
+    }
+    // First strong peak (avoids octave errors from later, slightly higher peaks)
+    double globalMax = 0;
+    for (int lag = minLag; lag <= maxLag; ++lag) globalMax = std::max (globalMax, r[(size_t) lag]);
+    double best = 0;
+    int bestLag = 0;
+    for (int lag = minLag + 1; lag <= maxLag; ++lag)
+        if (r[(size_t) lag] >= r[(size_t) lag - 1] && r[(size_t) lag] >= r[(size_t) lag + 1] && r[(size_t) lag] >= 0.9 * globalMax) { best = r[(size_t) lag]; bestLag = lag; break; }
+    if (bestLag == 0) return 0;
+    // Parabolic interpolation for a fractional lag
+    const double a = r[(size_t) bestLag - 1], m = r[(size_t) bestLag], c2 = r[(size_t) bestLag + 1];
+    const double den = a - 2 * m + c2;
+    const double lagF = bestLag + (std::abs (den) > 1e-12 ? 0.5 * (a - c2) / den : 0.0);
+    confidence = (float) best;
+    return (float) (sr / lagF);
+}
+
+float PullupSelectaProcessor::semitonesToKey (float hz, int key)
+{
+    // key: 0-11 = C..B minor, 12-23 = C..B major. Nearest note of that scale, in semitones (within +-1).
+    if (hz <= 0 || key < 0) return 0;
+    static const int minor[] { 0, 2, 3, 5, 7, 8, 10 }, major[] { 0, 2, 4, 5, 7, 9, 11 };
+    const int root = key % 12;
+    const int* sc = key < 12 ? minor : major;
+    const double midi = 69 + 12 * std::log2 (hz / 440.0);
+    double bestD = 99;
+    for (int oct = -1; oct <= 11; ++oct)
+        for (int k = 0; k < 7; ++k)
+        {
+            const double note = oct * 12 + root + sc[k];
+            if (std::abs (note - midi) < std::abs (bestD)) bestD = note - midi;
+        }
+    return (float) bestD;
+}
+
+juce::StringArray PullupSelectaProcessor::keyNames()
+{
+    static const char* n[] { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
+    juce::StringArray a;
+    for (int i = 0; i < 12; ++i) a.add (juce::String (n[i]) + " minor");
+    for (int i = 0; i < 12; ++i) a.add (juce::String (n[i]) + " major");
+    return a;
+}
+
+void PullupSelectaProcessor::resampleBySemitones (juce::AudioBuffer<float>& b, float st)
+{
+    if (std::abs (st) < 0.01f) return;
+    const double ratio = std::pow (2.0, st / 12.0); // > 1 = higher and shorter
+    const int n = b.getNumSamples(), m = juce::jmax (2, (int) (n / ratio));
+    juce::AudioBuffer<float> out (b.getNumChannels(), m);
+    for (int c = 0; c < b.getNumChannels(); ++c)
+    {
+        const float* in = b.getReadPointer (c);
+        float* o = out.getWritePointer (c);
+        for (int i = 0; i < m; ++i)
+        {
+            const double pos = i * ratio;
+            const int i0 = (int) pos;
+            const float fr = (float) (pos - i0);
+            o[i] = i0 + 1 < n ? in[i0] + (in[i0 + 1] - in[i0]) * fr : (i0 < n ? in[i0] : 0.f);
+        }
+    }
+    b = std::move (out);
+}
+
+juce::String PullupSelectaProcessor::fitToRole (juce::AudioBuffer<float>& b, double sr, SoundType role, float spanDb, float punch, float sub)
 {
     // 1. Filter toward the role (never lower than the level matcher's rumble high-pass for the type)
     std::vector<Biquad> f;
@@ -325,16 +472,80 @@ juce::String PullupSelectaProcessor::fitToRole (juce::AudioBuffer<float>& b, dou
     }
     const int n = b.getNumSamples(), nc = b.getNumChannels();
     for (int c = 0; c < nc; ++c) for (auto& bq : f) bq.run (b.getWritePointer (c), n);
+    if (n < 16) return desc;
+    float pk0 = 0;
+    for (int c = 0; c < nc; ++c) pk0 = juce::jmax (pk0, b.getMagnitude (c, 0, n));
+    if (pk0 < 1e-6f) return desc;
 
-    // 2. Gain staging: spectral-slope target with the chosen span (no extra rumble filter: done above)
-    chopper::LevelSettings ls;
-    ls.spanDb = spanDb;
-    ls.rumbleFilter = false;
-    auto rep = chopper::LevelMatcher::process (b.getArrayOfWritePointers(), nc, n, sr, ls, role);
-    if (role == SoundType::Texture) b.applyGain (juce::Decibels::decibelsToGain (-8.f));   // sits behind the kit
-    if (role == SoundType::TonalHit) b.applyGain (juce::Decibels::decibelsToGain (-3.f));
+    // 2. Sub under the kick: a sine at the kick's own fundamental with a short pitch drop, from its onset
+    if (role == SoundType::LowHit && sub > 0.001f)
+    {
+        float conf = 0;
+        float f0 = detectPitch (b, sr, 35.f, 110.f, conf);
+        if (conf < 0.4f || f0 <= 0) f0 = 50.f;
+        while (f0 > 75.f) f0 *= 0.5f;   // the sub sits an octave down when the body is high
+        while (f0 < 38.f) f0 *= 2.f;
+        const int on = onsetOf (b);
+        double ph = 0;
+        for (int i = on; i < n; ++i)
+        {
+            const double t = (i - on) / sr;
+            const double fr = f0 * (1.0 + 0.8 * std::exp (-t / 0.012));
+            ph += 2 * juce::MathConstants<double>::pi * fr / sr;
+            const double env = juce::jmin (1.0, t / 0.002) * std::exp (-t / 0.22);
+            if (env < 1e-4 && t > 0.01) break;
+            const float x = (float) (std::sin (ph) * env * sub * 0.8 * pk0);
+            for (int c = 0; c < nc; ++c) b.addSample (c, i, x);
+        }
+        desc << ", sub " << juce::String (f0, 1) << " Hz";
+    }
 
-    // 3. Gentle compression: 3:1 from 8 dB under the peak, 3 ms attack, 80 ms release, then a -1 dBFS ceiling
+    // 3. Transient shaping: lift the attack, tighten the tail (fast vs slow envelope)
+    float aDb = 0, sDb = 0;
+    switch (role)
+    {
+        case SoundType::LowHit:   aDb = 6; sDb = 3; break;
+        case SoundType::MidHit:   aDb = 6; sDb = 2; break;
+        case SoundType::Click:    aDb = 4; sDb = 2; break;
+        case SoundType::HighHit:  aDb = 3; sDb = 1; break;
+        case SoundType::Shaker:   aDb = 2; sDb = 0; break;
+        case SoundType::TonalHit: aDb = 4; sDb = 1; break;
+        case SoundType::Tone:     aDb = 2; sDb = 0; break;
+        default: break;
+    }
+    if (punch > 0.001f && aDb > 0)
+    {
+        const double fa = std::exp (-1.0 / (0.0005 * sr)), fr = std::exp (-1.0 / (0.040 * sr));
+        const double sa = std::exp (-1.0 / (0.020 * sr));
+        double ef = 0, es = 0;
+        const int on = onsetOf (b), tailFrom = on + (int) (0.030 * sr);
+        for (int i = 0; i < n; ++i)
+        {
+            double x = 0;
+            for (int c = 0; c < nc; ++c) x = std::max (x, (double) std::abs (b.getSample (c, i)));
+            ef = x > ef ? fa * ef + (1 - fa) * x : fr * ef + (1 - fr) * x;
+            es = x > es ? sa * es + (1 - sa) * x : fr * es + (1 - fr) * x;
+            const double diff = 20 * std::log10 ((ef + 1e-9) / (es + 1e-9));
+            const double amt = juce::jlimit (0.0, 1.0, diff / 6.0);
+            double gDb = aDb * punch * amt;
+            if (i > tailFrom) gDb -= sDb * punch * (1 - amt);
+            const float g = (float) std::pow (10.0, gDb / 20.0);
+            for (int c = 0; c < nc; ++c) b.setSample (c, i, b.getSample (c, i) * g);
+        }
+        desc << ", attack +" << juce::String (aDb * punch, 1) << " dB";
+    }
+
+    // 4. Level by how loud the hit is: the loudest 30 ms, roughly K-weighted, not the whole sound's RMS
+    const float target = attackTargetDb (role, spanDb);
+    {
+        juce::AudioBuffer<float> k (b);
+        auto kHp = Biquad::make (0, 60, 0.5, 0, sr), kHs = Biquad::make (4, 1500, 0.707, 4, sr);
+        for (int c = 0; c < nc; ++c) { kHp.run (k.getWritePointer (c), n); kHs.run (k.getWritePointer (c), n); }
+        const float loud = loudestWindowDb (k, sr, 0.030);
+        if (loud > -90.f) b.applyGain (juce::Decibels::decibelsToGain (target - loud));
+    }
+
+    // 5. Gentle compression: 3:1 from 8 dB under the peak, 3 ms attack, 80 ms release, then a -1 dBFS ceiling
     float peak = 0;
     for (int c = 0; c < nc; ++c) peak = juce::jmax (peak, b.getMagnitude (c, 0, n));
     if (peak > 1e-6f)
@@ -355,7 +566,46 @@ juce::String PullupSelectaProcessor::fitToRole (juce::AudioBuffer<float>& b, dou
         const float ceiling = juce::Decibels::decibelsToGain (-1.f);
         if (p2 > ceiling) b.applyGain (ceiling / p2);
     }
-    return desc + ", level target " + juce::String (rep.targetRmsDb, 1) + " dB RMS, 3:1 from 8 dB under the peak";
+    return desc + ", hit level " + juce::String (target, 1) + " dB, 3:1 from 8 dB under the peak";
+}
+
+float PullupSelectaProcessor::attackTargetDb (SoundType role, float spanDb)
+{
+    // Loudest-30 ms targets at SPAN 24, relative to the kick; SPAN scales the spread
+    float rel = 0;
+    switch (role)
+    {
+        case SoundType::LowHit:   rel = 0; break;
+        case SoundType::MidHit:   rel = -2; break;
+        case SoundType::Click:    rel = -6; break;
+        case SoundType::TonalHit: rel = -6; break;
+        case SoundType::HighHit:  rel = -10; break;
+        case SoundType::Tone:     rel = -8; break;
+        case SoundType::Shaker:   rel = -12; break;
+        case SoundType::Texture:  rel = -18; break;
+        default:                  rel = -8; break;
+    }
+    return -9.f + rel * spanDb / 24.f;
+}
+
+float PullupSelectaProcessor::loudestWindowDb (const juce::AudioBuffer<float>& b, double sr, double seconds)
+{
+    const int n = b.getNumSamples(), w = juce::jmax (1, juce::jmin (n, (int) (seconds * sr)));
+    std::vector<double> e ((size_t) n);
+    for (int i = 0; i < n; ++i)
+    {
+        double s2 = 0;
+        for (int c = 0; c < b.getNumChannels(); ++c) s2 += (double) b.getSample (c, i) * b.getSample (c, i);
+        e[(size_t) i] = s2 / b.getNumChannels();
+    }
+    double acc = 0, best = 0;
+    for (int i = 0; i < n; ++i)
+    {
+        acc += e[(size_t) i];
+        if (i >= w) acc -= e[(size_t) (i - w)];
+        best = std::max (best, acc / w);
+    }
+    return best > 1e-12 ? (float) (10 * std::log10 (best)) : -100.f;
 }
 
 void PullupSelectaProcessor::clearCore()
@@ -363,6 +613,7 @@ void PullupSelectaProcessor::clearCore()
     cancelCoreAnalysis();
     core.reset();
     padFromCore.fill (false);
+    coreLayer.fill (-1);
 }
 
 void PullupSelectaProcessor::renderPreview (float* L, float* R, int n)
@@ -386,4 +637,17 @@ void PullupSelectaProcessor::renderPreview (float* L, float* R, int n)
         if (R != L) R[i] += r * 0.9f;
         previewPos += inc;
     }
+}
+
+juce::String PullupSelectaProcessor::toggleCoreLayer (int pad, int choice)
+{
+    if (! core || ! juce::isPositiveAndBelow (pad, kPads)) return "Load a recording first.";
+    const auto& slot = core->getResult().kit[(size_t) pad];
+    if (choice == slot.selected) return "That choice is already the pad's sound. Shift-click another number to layer it.";
+    if (! juce::isPositiveAndBelow (choice, (int) slot.candidates.size())) return {};
+    coreLayer[(size_t) pad] = coreLayer[(size_t) pad] == choice ? -1 : choice;
+    const auto msg = applyCorePad (pad);
+    if (msg.isNotEmpty()) return msg;
+    return coreLayer[(size_t) pad] < 0 ? "Layer removed from pad " + juce::String (pad + 1) + "."
+                                       : "Choice " + juce::String (choice + 1) + " layered under pad " + juce::String (pad + 1) + ", 4 dB down, onsets lined up.";
 }

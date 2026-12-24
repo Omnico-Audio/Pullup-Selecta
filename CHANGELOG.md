@@ -4,6 +4,26 @@ Each version installs as its own plugin, named with its version (for example **P
 
 Downloads: the repo's **Releases** page has a zip for each version, containing the VST3 and the standalone app.
 
+## 1.15 — Multi-out, automation, timing feel, club punch
+
+Plugin name `Pullup Selecta 1.15` · plugin code `Ps1f` · bundle ID `com.omnicoaudio.pullupselecta.v1-15`
+
+- **Multi-out.** Eight stereo outputs: Main plus outputs 2–8, which start off so nothing changes until you turn them on in your DAW. Each Kit row has an **OUT** menu, and **Outputs** routes every pad at once: all on Main, by group (kicks 2, snares and claps 3, hats 4, shaker 5, rim 6, toms and perc 7, textures 8), or pads 1–8 on outputs 1–8. Extra outputs carry the dry pad, with master level but no bus compressor or fill sweep. A pad sent to an output that's off plays on Main. Routing is saved with the project.
+- **80 automatable pad controls.** Tune, decay, level, pan and mute for all 16 pads are DAW parameters ("Pad 1 Tune" and so on), so they can be automated or mapped to a controller. Changes made in the plugin, by a preset or by a kit are sent to the DAW, and DAW automation moves the plugin's own controls. Saved pad settings win when a project opens.
+- **Timing feel follows the research** (Nodal Selecta, `docs/research/04-perception-rules.md`):
+  - Humanize is now slow, correlated (1/f pink) drift per lane plus a small white jitter, replacing up to 12 ms of uniform random jitter. Amounts per lane at 50%: kick 0 (it's the clock), snare 2 ms drift + 1 ms jitter, hats 3 + 1.5, shaker 4 + 2, rim and perc 3 + 2. Hats and shaker share half their drift, like one hand. Every offset is capped at 15% of a 16th, and never more than 20 ms (18.75 ms at 120 BPM). Velocity drifts the same way, by about ±8 at 50%.
+  - Drift restarts every 4 loops, so it never builds up, and the same seed replays the same performance (Re-roll gives a new one).
+  - Humanize defaults to 50%, the research defaults; 100% doubles them, still capped.
+  - Swing adapts to tempo: it's capped so the short 16th stays at least 3/4 of a straight one. That's about 66% at 100 BPM or below, 62.5% at 120 and 58% from 135, sliding smoothly in between.
+- **Club punch in Fit to role.** New Kit row with Fit to role, SPAN, **PUNCH**, **SUB** and **KEY**:
+  - **PUNCH** (default 50%) is transient shaping. At 100% the attack gets up to +6 dB on kicks and snares (+4 rim and toms, +3 hats, +2 shaker and tones), and the tail is tightened by up to 3 dB.
+  - **SUB** (default 40%) adds a sine under recorded kicks, at the kick's own fundamental (found by autocorrelation, kept between 38 and 75 Hz), with a short pitch drop and a 220 ms decay.
+  - **Levels by hit loudness.** Each sound is levelled by its loudest 30 ms, roughly K-weighted, instead of its overall RMS. At SPAN 24 the targets are kick −9 dB, snare −11, rim and toms −15, tones −17, hats −19, shaker −21, textures −27. SPAN scales the spread.
+  - **KEY** (off by default) tunes recorded kicks, toms and tones to the nearest note of a chosen major or minor key, at most a semitone, when their pitch is clear. The status line lists what moved.
+  - **Layering.** Shift-click a choice number to layer that sound under the pad's own: onsets lined up, 4 dB down, shown as `+n`. Shift-click it again to remove it.
+  - Compression and the −1 dBFS ceiling are unchanged.
+- The licence change from 1.14 (JUCE licence, no AGPL) carries on.
+
 ## 1.14 — JUCE licence instead of AGPL
 
 Plugin name `Pullup Selecta 1.14` · plugin code `Ps1e` · bundle ID `com.omnicoaudio.pullupselecta.v1-14`

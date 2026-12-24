@@ -399,6 +399,81 @@ int main()
     }
 
     tmp.deleteFile();
+    // 1.15: per-pad controls are DAW parameters, both ways
+    {
+        PullupSelectaProcessor q;
+        q.prepareToPlay (48000, 512);
+        auto* tune = q.params.getParameter ("p2_tune");
+        auto* mute = q.params.getParameter ("p5_mute");
+        CHECK (tune != nullptr && mute != nullptr && q.params.getParameter ("p16_pan") != nullptr && q.params.getParameter ("p9_decay") != nullptr);
+        tune->setValueNotifyingHost (tune->convertTo0to1 (7.f));
+        mute->setValueNotifyingHost (1.f);
+        juce::AudioBuffer<float> b (2, 512); juce::MidiBuffer m;
+        q.processBlock (b, m);
+        CHECK (std::abs (q.sampler.params[1].tune - 7.f) < 0.02f);   // the DAW moved the pad
+        CHECK (q.sampler.params[4].mute);
+        q.edit ([&] { q.sampler.params[2].level = 0.5f; q.sampler.params[4].mute = false; });
+        q.syncPadParamsToHost();                                       // the plugin moved the pad
+        CHECK (std::abs (q.params.getRawParameterValue ("p3_level")->load() - 0.5f) < 1e-4f);
+        CHECK (mute->getValue() < 0.5f);
+        q.processBlock (b, m);
+        CHECK (std::abs (q.sampler.params[2].level - 0.5f) < 1e-4f && ! q.sampler.params[4].mute); // and nothing fights back
+        // Saved and restored with the project
+        q.edit ([&] { q.sampler.params[6].decayMs = 900.f; });
+        juce::MemoryBlock st; q.getStateInformation (st);
+        PullupSelectaProcessor r; r.setStateInformation (st.getData(), (int) st.getSize());
+        CHECK (std::abs (r.sampler.params[6].decayMs - 900.f) < 1.f && std::abs (r.params.getRawParameterValue ("p7_decay")->load() - 900.f) < 1.f);
+    }
+    // 1.15: multi-out. Outputs 2-8 start off; once enabled, a routed pad plays there and not on main
+    {
+        PullupSelectaProcessor q;
+        CHECK (q.getBusCount (false) == 8);
+        CHECK (q.getBus (false, 1) != nullptr && ! q.getBus (false, 1)->isEnabled());
+        auto layout = q.getBusesLayout();
+        layout.outputBuses.getReference (1) = juce::AudioChannelSet::stereo();
+        CHECK (q.setBusesLayout (layout));
+        q.prepareToPlay (48000, 512);
+        q.routeOutputs (1);                                   // by group: the kick goes to output 2
+        CHECK (q.sampler.params[0].out == 1 && q.sampler.params[4].out == 3);
+        q.edit ([&] { for (int p = 1; p < ps::kPads; ++p) q.sampler.params[(size_t) p].mute = true; });
+        juce::AudioBuffer<float> b (q.getTotalNumOutputChannels(), 512);
+        double mainE = 0, auxE = 0;
+        for (int blk = 0; blk < 20; ++blk)
+        {
+            juce::MidiBuffer m;
+            if (blk == 0) m.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 110), 0);
+            q.processBlock (b, m);
+            auto mainB = q.getBusBuffer (b, false, 0), aux = q.getBusBuffer (b, false, 1);
+            mainE += mainB.getRMSLevel (0, 0, 512); auxE += aux.getRMSLevel (0, 0, 512);
+        }
+        CHECK (auxE > 0.05 && mainE < 1e-6);
+        q.routeOutputs (0);
+        CHECK (q.sampler.params[0].out == 0);
+    }
+    // 1.15: club punch helpers
+    {
+        // Pitch: a decaying 55 Hz kick body is found within a few cents
+        juce::AudioBuffer<float> kb (1, 24000);
+        for (int i = 0; i < 24000; ++i) kb.setSample (0, i, (float) (std::sin (2 * juce::MathConstants<double>::pi * 55.0 * i / 48000.0) * std::exp (-i / 12000.0)));
+        float conf = 0;
+        const float hz = PullupSelectaProcessor::detectPitch (kb, 48000, 35.f, 160.f, conf);
+        CHECK (std::abs (hz - 55.f) < 0.5f && conf > 0.8f);
+        // Key: 55 Hz is A. A minor and Bb major both contain A, so nothing moves; Ab major has no A, so it moves a semitone
+        CHECK (std::abs (PullupSelectaProcessor::semitonesToKey (55.f, 9)) < 0.01f);
+        CHECK (std::abs (PullupSelectaProcessor::semitonesToKey (55.f, 12 + 10) - 0.f) < 0.01f); // A is in Bb major
+        CHECK (std::abs (std::abs (PullupSelectaProcessor::semitonesToKey (55.f, 12 + 8)) - 1.f) < 0.01f); // Ab major has G and Ab, not A
+        juce::AudioBuffer<float> rs (kb);
+        PullupSelectaProcessor::resampleBySemitones (rs, 12.f);
+        CHECK (std::abs (rs.getNumSamples() - 12000) <= 1);
+        // Fit to role on a kick: sub added, attack lifted, peaks under -1 dBFS, loudest 30 ms near its target
+        juce::AudioBuffer<float> kick (1, 24000);
+        for (int i = 0; i < 24000; ++i) kick.setSample (0, i, (float) (0.3 * std::sin (2 * juce::MathConstants<double>::pi * 60.0 * i / 48000.0) * std::exp (-i / 6000.0)));
+        PullupSelectaProcessor::fitToRole (kick, 48000, chopper::SoundType::LowHit, 24.f, 0.5f, 0.4f);
+        CHECK (kick.getMagnitude (0, 0, 24000) <= juce::Decibels::decibelsToGain (-0.95f));
+        CHECK (std::abs (PullupSelectaProcessor::loudestWindowDb (kick, 48000, 0.03) - PullupSelectaProcessor::attackTargetDb (chopper::SoundType::LowHit, 24.f)) < 6.f);
+        CHECK (PullupSelectaProcessor::attackTargetDb (chopper::SoundType::HighHit, 24.f) < PullupSelectaProcessor::attackTargetDb (chopper::SoundType::MidHit, 24.f));
+        CHECK (PullupSelectaProcessor::attackTargetDb (chopper::SoundType::HighHit, 0.f) == PullupSelectaProcessor::attackTargetDb (chopper::SoundType::LowHit, 0.f));
+    }
     std::printf ("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

@@ -196,9 +196,20 @@ void Sampler::trigger (const TriggerEvent& e, int offset)
 
 void Sampler::render (float* L, float* R, int n)
 {
+    float* ls[] { L }; float* rs[] { R };
+    render (ls, rs, 1, n);
+}
+
+void Sampler::render (float* const* outL, float* const* outR, int numOuts, int n)
+{
+    float* L = outL[0];
+    float* R = outR[0];
     for (auto& v : voices)
     {
         if (! v.active) continue;
+        const int o = std::clamp (params[(size_t) v.pad].out, 0, kMaxOuts - 1);
+        float* VL = o < numOuts && outL[o] != nullptr && outR[o] != nullptr ? outL[o] : L;
+        float* VR = VL == L ? R : outR[o];
         const SampleData& d = *v.data;
         const int frames = d.frames();
         for (int i = v.delay; i < n; ++i)
@@ -241,8 +252,8 @@ void Sampler::render (float* L, float* R, int n)
 
             const double remaining = std::min ((v.endPos - v.pos) / v.inc, (double) v.lifeLeft);
             const float edge = remaining < v.fadeOut ? (float) std::max (0.0, remaining / v.fadeOut) : 1.0f;
-            L[i] += xl * (float) v.env * v.gainL * edge;
-            R[i] += xr * (float) v.env * v.gainR * edge;
+            VL[i] += xl * (float) v.env * v.gainL * edge;
+            VR[i] += xr * (float) v.env * v.gainR * edge;
         }
         v.delay = 0;
         if (v.fadeAt >= 0) v.fadeAt = 0;
@@ -274,5 +285,8 @@ void Sampler::render (float* L, float* R, int n)
         L[i] *= g;
         R[i] *= g;
     }
+    for (int o = 1; o < numOuts; ++o)
+        if (outL[o] != nullptr && outR[o] != nullptr && outL[o] != L)
+            for (int i = 0; i < n; ++i) { outL[o][i] *= masterGain; outR[o][i] *= masterGain; }
 }
 } // namespace ps

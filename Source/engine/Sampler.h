@@ -41,7 +41,8 @@ struct PadParams
     bool lockMutate = false; // the lane's L button: Mutate leaves it alone
     bool sliceOn = false;
     int sliceCount = 8;    // 0 = automatic (transients)
-    float sliceFadeMs = 8; // fade wherever a hit ends early (end point, slice, decay, gate, choke) so nothing clicks
+    float sliceFadeMs = 8;
+    int out = 0;           // output: 0 = main, 1..7 = auxiliary stereo outputs 2..8 (falls back to main when disabled) // fade wherever a hit ends early (end point, slice, decay, gate, choke) so nothing clicks
 };
 
 /** A pad's audio, prepared for playback: the original plus processed forward and reversed copies. */
@@ -72,6 +73,10 @@ public:
 
     void trigger (const TriggerEvent& e, int offsetInBlock);
     void render (float* left, float* right, int numSamples);
+    /** Multi-out: outL/outR[0] is the main output; others may be null (disabled), and pads routed there play on main.
+        Auxiliary outputs carry the dry pad (master gain, no bus compressor or fill sweep). */
+    static constexpr int kMaxOuts = 8;
+    void render (float* const* outL, float* const* outR, int numOuts, int numSamples);
     void allNotesOff();
 
 private:

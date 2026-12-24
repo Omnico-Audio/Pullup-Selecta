@@ -13,6 +13,50 @@ double hashRandom (uint32_t seed)
     return (double) (t ^ (t >> 14)) / 4294967296.0;
 }
 
+void PinkNoise::reset (uint32_t seed)
+{
+    rng = seed ? seed : 0x1234567u;
+    counter = 0;
+    sum = 0;
+    for (auto& r : rows) { r = white(); sum += r; }
+}
+
+double PinkNoise::white()
+{
+    rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
+    return (double) rng / 4294967296.0 * 2.0 - 1.0; // uniform -1..1, variance 1/3
+}
+
+double PinkNoise::next()
+{
+    ++counter;
+    int k = 0;
+    while (k < 7 && ((counter >> k) & 1u) == 0) ++k;
+    sum -= rows[k];
+    rows[k] = white();
+    sum += rows[k];
+    return (sum + white()) / 1.7320508; // 9 uniform terms: variance 3 -> 1
+}
+
+double tempoSwingCap (double bpm)
+{
+    if (bpm <= 100) return 0.66;
+    if (bpm <= 120) return 0.66 + (bpm - 100) / 20.0 * (0.625 - 0.66);
+    if (bpm <= 135) return 0.625 + (bpm - 120) / 15.0 * (0.58 - 0.625);
+    return 0.58;
+}
+
+void Sequencer::resetDrift (uint32_t seed, int64_t phrase)
+{
+    const uint32_t base = seed * 2654435761u + (uint32_t) phrase * 40503u;
+    for (int r = 0; r < kPads; ++r)
+    {
+        driftT[(size_t) r].reset (base ^ (uint32_t) (r * 0x9E3779B1u + 1));
+        driftV[(size_t) r].reset (base ^ (uint32_t) (r * 0x85EBCA77u + 7));
+    }
+    hand.reset (base ^ 0xC2B2AE3Du);
+}
+
 Sequencer::Sequencer() : grooveList (defaultGrooves())
 {
     for (auto& p : playhead) p.store (-1);
@@ -69,6 +113,7 @@ void Sequencer::process (const Transport& t, int numSamples, const std::array<Pa
     lastArm = s.fillArm;
 
     const double spt = sr * 60.0 / (t.bpm * kPPQ); // samples per tick
+    curBpm = t.bpm;
     const double startTick = t.ppqPosition * kPPQ;
 
     if (! wasRunning || std::abs (startTick - expectedTick) > 2.0)
@@ -187,6 +232,8 @@ void Sequencer::scheduleTick (int64_t tick, double when, double spt, const std::
     }
 
     const int64_t loop = rel / P->ticks();
+    // Drift restarts at each 4-loop phrase, so it never builds up and replays the same way
+    if (pt == 0 && loop % 4 == 0) resetDrift (s.seed, loop / 4);
     const bool anySolo = std::any_of (pads.begin(), pads.end(), [] (const PadFlags& f) { return f.solo; });
     const auto audible = [&] (int r) { return ! pads[(size_t) r].mute && (! anySolo || pads[(size_t) r].solo); };
 
@@ -292,7 +339,7 @@ void Sequencer::scheduleTick (int64_t tick, double when, double spt, const std::
         double v = st->velocity;
         if (pads[(size_t) r].followGroove && s.grooveAmount > 0)
         {
-            const double sw = 0.5 + (G.swing - 0.5) * s.grooveAmount;
+            const double sw = std::min (0.5 + (G.swing - 0.5) * s.grooveAmount, std::max (0.5, tempoSwingCap (curBpm)));
             tm += swingOffsetTicks (pt, sw, 2 * kTicks16) * spt;
             const int q = (int) ((pt / kTicks16) % 4);
             v *= 1.0 - (1.0 - G.velocity[(size_t) q]) * std::min (1.0, s.grooveAmount);
@@ -300,8 +347,22 @@ void Sequencer::scheduleTick (int64_t tick, double when, double spt, const std::
         }
         if (s.humanize > 0)
         {
-            tm += (hashRandom (s.seed * 7919u + (uint32_t) r * 131u + (uint32_t) idx * 7u) * 2 - 1) * 0.012 * s.humanize * sr;
-            v += (hashRandom (s.seed * 104729u + (uint32_t) r * 17u + (uint32_t) idx * 3u) * 2 - 1) * 25 * s.humanize;
+            // Research 04, 4.2: slow correlated (1/f) drift per lane plus a little white jitter, capped by tempo.
+            // HUMANIZE 50% gives the research defaults; the kick is the clock and keeps its timing.
+            static constexpr double A[] = { 0, 2.0, 3.0, 4.0, 3.0 }, B[] = { 0, 1.0, 1.5, 2.0, 2.0 };
+            const int f = std::clamp (pads[(size_t) r].feel, 0, 4);
+            const double k = std::min (2.0, s.humanize / 0.5);
+            double drift = driftT[(size_t) r].next();
+            if (f == Feel::Hat || f == Feel::Shaker)
+            {
+                if (lastHandTick != tick) { handValue = hand.next(); lastHandTick = tick; }
+                drift = 0.5 * handValue + 0.8660254 * drift; // half shared with the other hand
+            }
+            const double white = hashRandom (s.seed * 7919u + (uint32_t) r * 131u + (uint32_t) (rel / rt) * 7u) * 2 - 1;
+            const double maxMs = std::min (20.0, 0.15 * 15000.0 / curBpm);
+            const double ms = std::clamp (k * (A[f] * drift + B[f] * white * 1.7320508), -maxMs, maxMs);
+            tm += ms * sr / 1000.0;
+            v += std::min (8.0, 4.0 * k) * (f == Feel::Kick ? 0.5 : 1.0) * driftV[(size_t) r].next();
         }
         tm += st->nudgeMs * sr / 1000.0;
         if (st->accent) v = v * (1.0 + pads[(size_t) r].accentBoost) + 10;
