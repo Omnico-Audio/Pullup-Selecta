@@ -474,6 +474,48 @@ int main()
         CHECK (PullupSelectaProcessor::attackTargetDb (chopper::SoundType::HighHit, 24.f) < PullupSelectaProcessor::attackTargetDb (chopper::SoundType::MidHit, 24.f));
         CHECK (PullupSelectaProcessor::attackTargetDb (chopper::SoundType::HighHit, 0.f) == PullupSelectaProcessor::attackTargetDb (chopper::SoundType::LowHit, 0.f));
     }
+    // 1.16: MIDI export, song state, layers
+    {
+        PullupSelectaProcessor q;
+        q.prepareToPlay (48000, 512);
+        q.loadPreset (ps::findPreset ("2-step garage"), true);
+        juce::String msg;
+        const auto f = q.exportMidi (false, msg);
+        CHECK (f.existsAsFile());
+        juce::MidiFile mf;
+        { juce::FileInputStream in (f); CHECK (mf.readFrom (in)); }
+        int ons = 0, kicks = 0;
+        if (mf.getNumTracks() >= 2)
+            for (auto* m : *mf.getTrack (1)) if (m->message.isNoteOn()) { ++ons; if (m->message.getNoteNumber() == 36) ++kicks; }
+        CHECK (ons >= 10 && kicks >= 2);
+        CHECK (msg.contains ("notes"));
+        juce::String m2;
+        CHECK (! q.exportMidi (true, m2).existsAsFile());       // no song yet
+        ps::Song sg; sg.on = true; sg.count = 2; sg.entries[0] = { 0, 2 }; sg.entries[1] = { 1, 1 };
+        q.setSong (sg);
+        const auto fs = q.exportMidi (true, m2);
+        CHECK (fs.existsAsFile() && m2.contains ("bars"));
+        // Layers from files, saved with the project
+        const auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ps_layer.wav");
+        {
+            juce::AudioBuffer<float> tone (1, 9600);
+            for (int s2 = 0; s2 < 9600; ++s2) tone.setSample (0, s2, 0.3f * std::sin (s2 * 0.03f));
+            tmp.deleteFile();
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::OutputStream> os (tmp.createOutputStream());
+            auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions().withSampleRate (48000).withNumChannels (1).withBitsPerSample (16));
+            w->writeFromAudioSampleBuffer (tone, 0, 9600);
+        }
+        CHECK (q.addLayerFiles (2, { tmp, tmp }).contains ("2 layer"));
+        CHECK (q.layerCount (2) == 2 && q.sampler.params[2].variation == 1);
+        juce::MemoryBlock st; q.getStateInformation (st);
+        PullupSelectaProcessor r; r.setStateInformation (st.getData(), (int) st.getSize());
+        CHECK (r.layerCount (2) == 2 && r.sampler.params[2].variation == 1);
+        CHECK (r.song.on && r.song.count == 2 && r.song.entries[1].slot == 1 && r.sequencer.getSong().count == 2);
+        r.clearLayers (2);
+        CHECK (r.layerCount (2) == 0 && r.sampler.params[2].variation == 0);
+        tmp.deleteFile();
+    }
     std::printf ("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

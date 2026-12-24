@@ -529,6 +529,75 @@ static void testSliceFade()
     CHECK (lastMs ([] (PadParams& p) { p.decayMs = 4000; p.choke = 1; }, 6000) < 0.06f);     // choked mid-note
 }
 
+static void testSongMode()
+{
+    // A x2 then B x1, looping: kicks on pattern A's step 1, snares on pattern B's step 1
+    Rig r;
+    r.pats[0].rows[0].steps[0] = Step {};
+    r.pats[1].rows[1].steps[0] = Step {};
+    Song sg; sg.on = true; sg.count = 2;
+    sg.entries[0] = { 0, 2 }; sg.entries[1] = { 1, 1 };
+    r.seq.setSong (sg);
+    CHECK (r.seq.songTicks() == 3 * kTicksBar);
+    r.run (2.0 * 6 + 0.01); // 6 bars at 120 = two passes
+    const auto k = r.times (0), sn = r.times (1);
+    const double bar = 16 * r.samples16();
+    CHECK (k.size() == 4 && sn.size() == 2);
+    if (k.size() == 4 && sn.size() == 2)
+    {
+        CHECK_NEAR ((double) k[0], 0, 1); CHECK_NEAR ((double) k[1], bar, 1); CHECK_NEAR ((double) sn[0], 2 * bar, 1);
+        CHECK_NEAR ((double) k[2], 3 * bar, 1); CHECK_NEAR ((double) sn[1], 5 * bar, 1);
+    }
+    // Starting the DAW in bar 3 plays B straight away (the song follows the DAW's position)
+    Rig j;
+    j.pats[0].rows[0].steps[0] = Step {};
+    j.pats[1].rows[1].steps[0] = Step {};
+    j.seq.setSong (sg);
+    j.run (2.0 + 0.01, 512, 8.0); // ppq 8 = bar 3
+    CHECK (j.times (1).size() == 1 && j.times (0).empty());
+    CHECK (j.seq.songEntry.load() == 1);
+}
+
+static void testLongPatterns()
+{
+    Pattern p;
+    p.rows[0].steps[0] = Step {};
+    extendPattern (p, 256);
+    CHECK (p.length16 == 256 && p.rows[0].steps.size() == 16); // the beat repeats into all 16 bars
+    extendPattern (p, 999);
+    CHECK (p.length16 == kMaxLength16);
+    Rig r;
+    r.pats[0] = p;
+    r.run (2.0 * 16 + 0.01);
+    CHECK (r.times (0).size() == 17);
+}
+
+static void testLayers()
+{
+    Sampler sm; sm.prepare (48000);
+    auto tone = [] (float amp)
+    {
+        SampleData d; d.sampleRate = 48000; d.left.resize (4800);
+        for (int i = 0; i < 4800; ++i) d.left[(size_t) i] = amp * (float) std::sin (i * 0.05);
+        return makeSampleSet (d, Vintage::Off);
+    };
+    sm.params[3] = defaultPadParams (3);
+    sm.samples[3] = tone (0.5f);
+    auto soft = tone (0.1f), loud = tone (0.9f);
+    CHECK (soft->loudnessDb < sm.samples[3]->loudnessDb && sm.samples[3]->loudnessDb < loud->loudnessDb);
+    sm.layers[3] = { loud, soft };
+    sm.params[3].variation = 0;
+    CHECK (sm.pickSet (3, 100) == sm.samples[3]);             // off: always its own sound
+    sm.params[3].variation = 1;                               // round robin: own, loud, soft, own...
+    CHECK (sm.pickSet (3, 100) == sm.samples[3]); CHECK (sm.pickSet (3, 100) == loud); CHECK (sm.pickSet (3, 100) == soft); CHECK (sm.pickSet (3, 100) == sm.samples[3]);
+    sm.params[3].variation = 2;                               // velocity: soft, own, loud
+    CHECK (sm.pickSet (3, 10) == soft); CHECK (sm.pickSet (3, 64) == sm.samples[3]); CHECK (sm.pickSet (3, 127) == loud);
+    sm.params[3].variation = 3;                               // random: all three turn up
+    std::map<const SampleSet*, int> seen;
+    for (int i = 0; i < 60; ++i) ++seen[sm.pickSet (3, 100).get()];
+    CHECK (seen.size() == 3);
+}
+
 int main()
 {
     testPresets();
@@ -537,6 +606,9 @@ int main()
     testSwing();
     testHumanizeFeel();
     testMultiOut();
+    testSongMode();
+    testLongPatterns();
+    testLayers();
     testTriplets();
     testPolymeter();
     testRatchetAndProbability();

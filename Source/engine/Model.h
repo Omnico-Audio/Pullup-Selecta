@@ -12,6 +12,8 @@ constexpr int kSlots = 8;
 constexpr int kPPQ = 840;          // ticks per quarter note: divisible by 2, 3, 5 and 7
 constexpr int kTicks16 = kPPQ / 4; // 210 ticks per 16th
 constexpr int kTicksBar = kTicks16 * 16;
+constexpr int kMaxBars = 16;
+constexpr int kMaxLength16 = kMaxBars * 16; // patterns up to 16 bars (1.16)
 
 enum class Res : int { Q4, E8, E8T, S16, S16T, S16Q, S16S, T32, T32T, Count };
 
@@ -108,7 +110,7 @@ constexpr int kInitPreset = -2;
 
 struct Pattern
 {
-    int length16 = 16; // pattern length in 16ths (4..64)
+    int length16 = 16; // pattern length in 16ths (1..kMaxLength16)
     std::array<Row, kPads> rows;
     int preset = -1;   // factory preset it was loaded from: index into presets(), -1 none, kInitPreset for Init
     std::string userPreset; // name of the user preset it was loaded from or saved as, empty if none

@@ -127,18 +127,15 @@ juce::String PullupSelectaProcessor::coreSliceLabel (int sliceIndex) const
 
 static int onsetOf (const juce::AudioBuffer<float>& b);
 
-juce::String PullupSelectaProcessor::applyCorePad (int pad)
+juce::String PullupSelectaProcessor::renderCoreSound (int pad, int choice, bool withLayer, SampleData& out)
 {
-    if (! core) return "Load a core recording first.";
-    if (! juce::isPositiveAndBelow (pad, kPads)) return {};
-    const int idx = core->getResult().kit.size() > (size_t) pad ? core->getResult().kit[(size_t) pad].sliceIndex() : -1;
-    if (idx < 0) return "Nothing in the recording suits pad " + juce::String (pad + 1) + ".";
-
     // Raw slice first; Fit to role (or the plain level match) is applied below
     chopper::LevelSettings raw;
     raw.mode = chopper::LevelSettings::Mode::Off;
     raw.rumbleFilter = false;
-    auto a = core->renderSlot (pad, raw);
+    const auto& slot0 = core->getResult().kit[(size_t) pad];
+    if (! juce::isPositiveAndBelow (choice, (int) slot0.candidates.size())) return "No such choice.";
+    auto a = core->renderSlice (slot0.candidates[(size_t) choice], raw);
     if (! a.isValid())
         return core->getSourceFile().existsAsFile() ? "Couldn't read " + core->getSourceFile().getFileName() + "."
                                                     : core->getSourceFile().getFileName() + " has moved or been deleted, so its sounds can't be loaded. Load it again to use it.";
@@ -155,7 +152,7 @@ juce::String PullupSelectaProcessor::applyCorePad (int pad)
         // Layer: a second choice from the recording under this one, onsets lined up, 4 dB down
         const auto& slot = core->getResult().kit[(size_t) pad];
         const int li = coreLayer[(size_t) pad];
-        if (li >= 0 && li < (int) slot.candidates.size() && li != slot.selected)
+        if (withLayer && li >= 0 && li < (int) slot.candidates.size() && li != choice)
         {
             auto la = core->renderSlice (slot.candidates[(size_t) li], raw);
             if (la.isValid() && std::abs (la.sampleRate - a.sampleRate) < 1)
@@ -177,7 +174,7 @@ juce::String PullupSelectaProcessor::applyCorePad (int pad)
             }
         }
         // Key: move kicks, toms and tones to the nearest note of the track's key (at most a semitone)
-        coreKeyShift[(size_t) pad] = 0;
+        if (withLayer) coreKeyShift[(size_t) pad] = 0;
         if (coreKey >= 0 && (role == SoundType::LowHit || role == SoundType::TonalHit || role == SoundType::Tone))
         {
             float conf = 0;
@@ -187,7 +184,7 @@ juce::String PullupSelectaProcessor::applyCorePad (int pad)
             {
                 const float st = semitonesToKey (hz, coreKey);
                 resampleBySemitones (a.buffer, st);
-                coreKeyShift[(size_t) pad] = st;
+                if (withLayer) coreKeyShift[(size_t) pad] = st;
             }
         }
         if (coreFitToRole) fitToRole (a.buffer, a.sampleRate, role, coreSpanDb, corePunch, role == SoundType::LowHit ? coreSub : 0.f);
@@ -202,12 +199,37 @@ juce::String PullupSelectaProcessor::applyCorePad (int pad)
     const int n = a.buffer.getNumSamples();
     d.left.assign (a.buffer.getReadPointer (0), a.buffer.getReadPointer (0) + n);
     if (a.buffer.getNumChannels() > 1) d.right.assign (a.buffer.getReadPointer (1), a.buffer.getReadPointer (1) + n);
-    const double lenMs = 1000.0 * n / a.sampleRate;
+    out = std::move (d);
+    return {};
+}
+
+juce::String PullupSelectaProcessor::applyCorePad (int pad)
+{
+    if (! core) return "Load a core recording first.";
+    if (! juce::isPositiveAndBelow (pad, kPads)) return {};
+    const int idx = core->getResult().kit.size() > (size_t) pad ? core->getResult().kit[(size_t) pad].sliceIndex() : -1;
+    if (idx < 0) return "Nothing in the recording suits pad " + juce::String (pad + 1) + ".";
+
+    SampleData d;
+    if (auto err = renderCoreSound (pad, core->getResult().kit[(size_t) pad].selected, true, d); err.isNotEmpty()) return err;
+    const double lenMs = 1000.0 * d.frames() / d.sampleRate;
     auto set = makeSampleSet (std::move (d), sampler.params[(size_t) pad].vintage);
+    // Round robin / velocity layers taken from the recording: the next choices after the pad's own
+    std::vector<std::shared_ptr<const SampleSet>> vars;
+    {
+        const auto& slot = core->getResult().kit[(size_t) pad];
+        for (int c = 0; c < (int) slot.candidates.size() && (int) vars.size() < coreVariations[(size_t) pad]; ++c)
+        {
+            if (c == slot.selected || c == coreLayer[(size_t) pad]) continue;
+            SampleData vd;
+            if (renderCoreSound (pad, c, false, vd).isEmpty()) vars.push_back (makeSampleSet (std::move (vd), sampler.params[(size_t) pad].vintage));
+        }
+    }
     const auto label = coreSliceLabel (idx).substring (0, 16).toStdString();
     edit ([&]
     {
         sampler.samples[(size_t) pad] = std::move (set);
+        sampler.layers[(size_t) pad] = std::move (vars);
         auto& p = sampler.params[(size_t) pad];
         p.name = label;
         p.start = 0; p.end = 1;

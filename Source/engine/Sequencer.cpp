@@ -78,6 +78,40 @@ void Sequencer::reset()
     for (auto& p : playhead) p.store (-1);
 }
 
+int64_t Sequencer::songTicks() const
+{
+    if (patterns == nullptr || ! song.active()) return 0;
+    int64_t t = 0;
+    for (int i = 0; i < song.count; ++i)
+    {
+        const auto& e = song.entries[(size_t) i];
+        t += (int64_t) (*patterns)[(size_t) std::clamp (e.slot, 0, kSlots - 1)].ticks() * std::max (1, e.repeats);
+    }
+    return t;
+}
+
+void Sequencer::alignSong (int64_t tick)
+{
+    // Wherever the DAW starts or jumps to, play the song entry that belongs at that position
+    const int64_t total = songTicks();
+    if (total <= 0) return;
+    int64_t pos = ((tick % total) + total) % total, cum = 0;
+    for (int i = 0; i < song.count; ++i)
+    {
+        const auto& e = song.entries[(size_t) i];
+        const int64_t len = (int64_t) (*patterns)[(size_t) std::clamp (e.slot, 0, kSlots - 1)].ticks() * std::max (1, e.repeats);
+        if (pos < cum + len)
+        {
+            songIndex = i;
+            slot = std::clamp (e.slot, 0, kSlots - 1);
+            queued = -1;
+            patternStartTick = tick - (pos - cum);
+            return;
+        }
+        cum += len;
+    }
+}
+
 void Sequencer::selectSlot (int s, bool immediate)
 {
     s = std::clamp (s, 0, kSlots - 1);
@@ -102,7 +136,7 @@ void Sequencer::process (const Transport& t, int numSamples, const std::array<Pa
 
     if (patterns == nullptr || ! t.playing || ! (t.bpm > 0 && t.bpm < 1000) || ! std::isfinite (t.ppqPosition) || ! (sr > 0))
     {
-        if (wasRunning) { queue.clear(); for (auto& p : playhead) p.store (-1); }
+        if (wasRunning) { queue.clear(); for (auto& p : playhead) p.store (-1); songEntry = -1; }
         if (wasRunning) { fill = {}; fillPlaying = false; busHighPassHz = 0; playingBar = -1; autoPick = -2; }
         wasRunning = false;
         running = false;
@@ -116,6 +150,7 @@ void Sequencer::process (const Transport& t, int numSamples, const std::array<Pa
     curBpm = t.bpm;
     const double startTick = t.ppqPosition * kPPQ;
 
+    if (wasRunning && songChanged) expectedTick = -1e9; // song edited while playing: realign
     if (! wasRunning || std::abs (startTick - expectedTick) > 2.0)
     {
         // Transport started, or the host jumped (loop, seek): realign to the song position.
@@ -125,6 +160,8 @@ void Sequencer::process (const Transport& t, int numSamples, const std::array<Pa
         if (queued.load() >= 0) { slot = queued.load(); queued = -1; }
         fill = {};
         autoPick = -2;
+        songChanged = false;
+        if (song.active()) alignSong (nextTick);
     }
     wasRunning = true;
     running = true;
@@ -151,6 +188,13 @@ void Sequencer::process (const Transport& t, int numSamples, const std::array<Pa
     queue.erase (queue.begin(), queue.begin() + (long) n);
 
     updatePlayheads ((int64_t) std::floor (startTick));
+    if (song.active())
+    {
+        songEntry = songIndex;
+        const int64_t rel = (int64_t) std::floor (startTick) - patternStartTick;
+        songRepeat = rel >= 0 ? (int) (rel / std::max (1, (*patterns)[(size_t) slot.load()].ticks())) : 0;
+    }
+    else songEntry = -1;
 
     // Fill state for the UI, and the kit-bus high-pass sweep for this block.
     float hz = 0;
@@ -220,7 +264,23 @@ void Sequencer::scheduleTick (int64_t tick, double when, double spt, const std::
     const Pattern* P = &(*patterns)[(size_t) slot.load()];
     int64_t pt = rel % P->ticks();
 
-    if (pt == 0 && rel > 0 && queued.load() >= 0)
+    if (song.active() && pt == 0 && rel > 0)
+    {
+        // Song mode: after the entry's repeats, move on to the next entry (looping at the end)
+        const auto& e = song.entries[(size_t) std::clamp (songIndex, 0, song.count - 1)];
+        if (rel / P->ticks() >= std::max (1, e.repeats))
+        {
+            songIndex = (songIndex + 1) % song.count;
+            slot = std::clamp (song.entries[(size_t) songIndex].slot, 0, kSlots - 1);
+            queued = -1;
+            patternStartTick = tick;
+            rel = 0;
+            pt = 0;
+            P = &(*patterns)[(size_t) slot.load()];
+            autoPick = -2;
+        }
+    }
+    else if (pt == 0 && rel > 0 && queued.load() >= 0)
     {
         slot = queued.load();
         queued = -1;

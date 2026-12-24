@@ -148,6 +148,8 @@ public:
     juce::String buildKitFromCore (int which);
     /** Loads the pad's currently selected core sound onto it. */
     juce::String applyCorePad (int pad);
+    /** Renders one choice for a pad from the recording with the whole Fit to role chain (and the layer, if asked). */
+    juce::String renderCoreSound (int pad, int choice, bool withLayer, ps::SampleData& out);
     /** Next/previous ranked alternative for a pad. */
     juce::String stepCoreAlternative (int pad, int delta);
     /** Picks a pad's choice by number (0 = best match). */
@@ -164,6 +166,18 @@ public:
     /** Notified (on the message thread) after state is restored, so the editor can refresh. */
     std::function<void()> onStateRestored;
     std::shared_ptr<int> lifetime = std::make_shared<int> (0);
+
+    // 1.16: song mode, MIDI export, round robin / velocity layers
+    ps::Song song;                                    // message thread copy; the sequencer gets it under the lock
+    void setSong (const ps::Song& s);
+    /** Writes the current pattern (or one pass of the song) as a MIDI file, with groove and humanize as played.
+        Returns the file, or an invalid File with `message` saying why. */
+    juce::File exportMidi (bool wholeSong, juce::String& message, juce::File dest = {});
+    std::array<int, ps::kPads> coreVariations {};     // extra choices from the recording used as layers (0-3)
+    juce::String setCoreVariations (int pad, int extra);
+    juce::String addLayerFiles (int pad, const juce::Array<juce::File>& files);
+    void clearLayers (int pad);
+    int layerCount (int pad) const;
 
     // Per-pad automation (1.15): tune, decay, level, pan and mute for every pad, as DAW parameters
     static constexpr int kPadAuto = 5;

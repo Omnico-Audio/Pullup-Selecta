@@ -705,7 +705,7 @@ void PullupSelectaEditor::buildTopBar()
         };
         addAndMakeVisible (b);
     }
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < ps::kMaxBars; ++i)
     {
         auto& b = pages[(size_t) i];
         b.setButtonText (juce::String (i + 1));
@@ -748,6 +748,41 @@ void PullupSelectaEditor::buildTopBar()
         }
         macrosTabB.onClick = [this] { setBottomTab (0); };
         kitTabB.onClick = [this] { setBottomTab (1); };
+        songTabB.onClick = [this] { setBottomTab (2); };
+        songTabB.setTooltip ("Chain patterns into a song, and drag the pattern or song out as MIDI");
+        addAndMakeVisible (songTabB);
+        songT.setTooltip ("Play the chain below instead of one pattern. In a DAW the song follows the DAW's position, so it always plays the right part.");
+        songT.onClick = [this] { auto s = proc.song; s.on = songT.getToggleState(); proc.setSong (s); showMessage (songSummary()); refreshSong(); };
+        addChildComponent (songT);
+        for (int i = 0; i < ps::Song::kMax; ++i)
+        {
+            auto& c = songChips[(size_t) i];
+            c.getProperties().set ("hex", true);
+            c.setTooltip ("Click to change this part's pattern or repeats, move it or delete it");
+            c.onClick = [this, i] { showSongEntryMenu (i); };
+            addChildComponent (c);
+        }
+        songAddB.setTooltip ("Add the pattern you're editing to the end of the song");
+        songAddB.onClick = [this]
+        {
+            auto s = proc.song;
+            if (s.count >= ps::Song::kMax) { showMessage ("A song holds up to 32 parts."); return; }
+            s.entries[(size_t) s.count++] = { proc.sequencer.currentSlot(), 4 };
+            if (s.count == 1) s.on = true;
+            proc.setSong (s);
+            showMessage (songSummary());
+            refreshSong();
+        };
+        songClearB.onClick = [this] { proc.setSong ({}); showMessage ("Song cleared."); refreshSong(); };
+        for (auto* d : { &dragPatB, &dragSongB })
+        {
+            const bool song = d == &dragSongB;
+            d->setTooltip (song ? "Drag onto a MIDI track to drop one pass of the song, as played (groove and humanize included). Click to save it as a file."
+                                : "Drag onto a MIDI track to drop this pattern, as played (groove and humanize included). Click to save it as a file.");
+            d->makeFile = [this, song] { juce::String msg; auto f = proc.exportMidi (song, msg); showMessage (f.existsAsFile() ? "MIDI: " + msg : msg); return f; };
+            d->onClick = [this, song] { saveMidiAs (song); };
+        }
+        for (auto* c : std::initializer_list<juce::Component*> { &songAddB, &songClearB, &dragPatB, &dragSongB }) addChildComponent (c);
         macrosTabB.setTooltip ("Groove amount, Humanize, Skip and Master");
         kitTabB.setTooltip ("Build a kit from a long recording: drop one in, then fill the pads from it");
         addAndMakeVisible (macrosTabB);
@@ -875,7 +910,7 @@ void PullupSelectaEditor::buildTopBar()
     followT.setTooltip ("While playing, show the bar under the playhead");
     addAndMakeVisible (followT);
 
-    for (int n : { 4, 8, 12, 16, 24, 32, 48, 64 }) lengthBox.addItem (juce::String (n) + " steps", n);
+    for (int n : { 4, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256 }) lengthBox.addItem (juce::String (n) + " steps" + (n > 16 && n % 16 == 0 ? " (" + juce::String (n / 16) + " bars)" : juce::String()), n);
     lengthBox.onChange = [this]
     {
         const int n = lengthBox.getSelectedId();
@@ -1335,8 +1370,14 @@ void PullupSelectaEditor::buildPanel()
             if (i <= 2) wave.repaint();
         };
     }
-    for (auto* c : std::initializer_list<juce::ComboBox*> { &filterBox, &vintageBox, &modeBox, &slicesBox, &condBox, &sliceSelBox, &chokeBox, &familyBox })
+    for (auto* c : std::initializer_list<juce::ComboBox*> { &filterBox, &vintageBox, &modeBox, &slicesBox, &condBox, &sliceSelBox, &chokeBox, &familyBox, &varBox })
         addChildComponent (c);
+    varBox.addItemList ({ "One sound", "Round robin", "Velocity layers", "Random" }, 1);
+    varBox.setTooltip ("With layers: cycle through them, pick by how hard the hit is (soft to hard by loudness), or pick at random");
+    varBox.onChange = [this] { if (! refreshing) proc.edit ([&] { proc.sampler.params[(size_t) selPad].variation = varBox.getSelectedId() - 1; }); };
+    layersB.setTooltip ("Extra sounds for this pad: files of your own, or more choices from the recording");
+    layersB.onClick = [this] { showLayersMenu(); };
+    addChildComponent (layersB);
     filterBox.addItemList ({ "Low-pass", "High-pass", "Band-pass" }, 1);
     filterBox.onChange = [this]
     {
@@ -1558,7 +1599,7 @@ void PullupSelectaEditor::setTab (int t)
     for (auto* c : std::initializer_list<juce::Component*> { &condBox, &sliceSelBox, &accentT, &clearLocksB, &deleteB })
         c->setVisible (t == 1 && selStep >= 0);
     lockInfo.setVisible (t == 1);
-    for (auto* c : std::initializer_list<juce::Component*> { &chokeBox, &grooveT }) c->setVisible (t == 2);
+    for (auto* c : std::initializer_list<juce::Component*> { &chokeBox, &grooveT, &varBox, &layersB }) c->setVisible (t == 2);
     familyBox.setVisible (false); // row colours are fixed per pad in this look
     if (! soundOpen)
     {
@@ -1566,7 +1607,7 @@ void PullupSelectaEditor::setTab (int t)
         for (auto& b : tabs) b.setVisible (false);
         for (auto* grp : { &padKnobs, &stepKnobs, &mixKnobs }) for (auto& k : *grp) { k->s.setVisible (false); k->l.setVisible (false); }
         for (auto* c : std::initializer_list<juce::Component*> { &panelTitle, &filterBox, &vintageBox, &modeBox, &slicesBox, &reverseT, &sliceT, &loadB, &resetB, &wave,
-                                                                &sliceFade, &condBox, &sliceSelBox, &accentT, &clearLocksB, &deleteB, &lockInfo, &chokeBox, &grooveT })
+                                                                &sliceFade, &condBox, &sliceSelBox, &accentT, &clearLocksB, &deleteB, &lockInfo, &chokeBox, &grooveT, &varBox, &layersB })
             c->setVisible (false);
     }
     else { for (int i = 0; i < 3; ++i) tabs[(size_t) i].setVisible (true); tabs[3].setVisible (false); panelTitle.setVisible (true); }
@@ -1679,6 +1720,12 @@ void PullupSelectaEditor::refreshPanel()
     const float mv[] { p.level, p.pan, p.accent, (float) row.loopLength };
     for (int i = 0; i < 4; ++i) mixKnobs[(size_t) i]->s.setValue (mv[i], juce::dontSendNotification);
     chokeBox.setSelectedId (p.choke + 1, juce::dontSendNotification);
+    {
+        const int nl = proc.layerCount (selPad);
+        varBox.setSelectedId (p.variation + 1, juce::dontSendNotification);
+        varBox.setEnabled (nl > 0);
+        layersB.setButtonText ("Layers: " + juce::String (nl + 1) + (nl == 0 ? " sound" : " sounds") + juce::String::fromUTF8 (" \xe2\x96\xbe"));
+    }
     familyBox.setSelectedId (p.family + 1, juce::dontSendNotification);
     grooveT.setToggleState (p.followGroove, juce::dontSendNotification);
 
@@ -1764,6 +1811,7 @@ void PullupSelectaEditor::loadFiles (int startPad, const juce::Array<juce::File>
 
 void PullupSelectaEditor::timerCallback()
 {
+    if (bottomTab == 2 && proc.sequencer.songEntry.load() != lastSongEntry) refreshSong();
     const bool host = proc.hostIsPlaying.load();
     const bool playing = host || proc.internalPlaying.load();
     playB.setButtonText (proc.internalPlaying.load() ? " STOP " : " PLAY ");
@@ -1794,7 +1842,7 @@ void PullupSelectaEditor::timerCallback()
     const int pb = proc.sequencer.playingBar.load();
     const int nBars = (pattern().length16 + 15) / 16;
     if (followT.getToggleState() && playing && pb >= 0 && pb < nBars && pb != page) { page = pb; resized(); grid.repaint(); }
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < ps::kMaxBars; ++i)
     {
         auto& b = pages[(size_t) i];
         b.setToggleState (i == page, juce::dontSendNotification);
@@ -1853,6 +1901,15 @@ void PullupSelectaEditor::paint (juce::Graphics& g)
         g.setColour (Col::mute);
         g.setFont (juce::FontOptions (Col::mono(), 11.f, juce::Font::plain));
         g.drawText ("RATE", rateB[0].getX() - 40, rateB[0].getY(), 36, rateB[0].getHeight(), juce::Justification::centredRight);
+    }
+    if (bottomTab == 2 && ! songArea.isEmpty())
+    {
+        g.setFont (juce::FontOptions (Col::mono(), 11.f, juce::Font::plain));
+        g.setColour (Col::mute);
+        if (proc.song.count == 0)
+            g.drawText ("No song yet: pick a pattern (A-H) and press + Add, then add more parts.", songArea.getX(), songArea.getY() + 40, songArea.getWidth(), 28, juce::Justification::centredLeft);
+        g.drawText (U8 ("click a part = pattern, repeats, move, delete \xc2\xb7 song mode follows the DAW's position \xc2\xb7 drag MIDI onto a track, or click to save a .mid"),
+                    songArea.getX(), songArea.getBottom() - 18, songArea.getWidth(), 16, juce::Justification::centredLeft);
     }
     if (bottomTab == 1 && ! dropArea.isEmpty())
     {
@@ -1927,7 +1984,7 @@ void PullupSelectaEditor::paint (juce::Graphics& g)
 
 int PullupSelectaEditor::desiredHeight() const
 {
-    return 132 + 8 + grid.heightFor (bankBOpen) + 24 + 26 + 10 + (soundOpen ? 12 + drawerH : 0) + 12 + 6 + 28 + 14 + (bottomTab == 0 ? 52 : kitH) + 18;
+    return 132 + 8 + grid.heightFor (bankBOpen) + 24 + 26 + 10 + (soundOpen ? 12 + drawerH : 0) + 12 + 6 + 28 + 14 + (bottomTab == 0 ? 52 : bottomTab == 1 ? kitH : songH) + 18;
 }
 
 void PullupSelectaEditor::resized()
@@ -1988,11 +2045,12 @@ void PullupSelectaEditor::resized()
     barL.setBounds (fx, fy, 36, 26); fx += 38;
     const int nBars = (pattern().length16 + 15) / 16;
     if (page >= nBars) page = nBars - 1;
-    for (int i = 0; i < 4; ++i)
+    const int pw = nBars <= 4 ? 32 : 24;
+    for (int i = 0; i < ps::kMaxBars; ++i)
     {
         pages[(size_t) i].setVisible (i < nBars);
         pages[(size_t) i].setToggleState (i == page, juce::dontSendNotification);
-        if (i < nBars) { pages[(size_t) i].setBounds (fx, fy, 32, 26); fx += 34; }
+        if (i < nBars) { pages[(size_t) i].setBounds (fx, fy, pw, 26); fx += pw + 2; }
     }
     followT.setBounds (fx + 6, fy, 110, 26);
     bankBB.setButtonText (juce::String::fromUTF8 (bankBOpen ? "\xe2\x88\x92  Bank B" : "+  Bank B") + dot1 + "pads 9-16" + (bankBOpen ? juce::String() : dot1 + "click to show"));
@@ -2014,6 +2072,7 @@ void PullupSelectaEditor::resized()
     bottomTabArea = { 16, y + 6, W - 32, 28 };
     macrosTabB.setBounds (16, y + 6, 86, 28);
     kitTabB.setBounds (106, y + 6, 56, 28);
+    songTabB.setBounds (166, y + 6, 66, 28);
     const int py = y + 6 + 28 + 14;
     juce::Slider* ms[] { &grooveAmt, &humanize, &skip, &master };
     const int cw = (W - 32 - 3 * 28) / 4;
@@ -2024,6 +2083,7 @@ void PullupSelectaEditor::resized()
         ms[i]->setBounds (16 + i * (cw + 28), py + 26, cw, 18);
     }
     layoutKit ({ 16, py, W - 32, kitH });
+    layoutSong ({ 16, py, W - 32, songH });
 }
 
 void PullupSelectaEditor::setBottomTab (int t)
@@ -2031,6 +2091,9 @@ void PullupSelectaEditor::setBottomTab (int t)
     bottomTab = t;
     macrosTabB.setToggleState (t == 0, juce::dontSendNotification);
     kitTabB.setToggleState (t == 1, juce::dontSendNotification);
+    songTabB.setToggleState (t == 2, juce::dontSendNotification);
+    for (auto* c : std::initializer_list<juce::Component*> { &songT, &songAddB, &songClearB, &dragPatB, &dragSongB }) c->setVisible (t == 2);
+    refreshSong();
     for (auto* c : std::initializer_list<juce::Component*> { &coreMap, &coreInfo, &coreLoadB, &coreReB, &synthKitB, &recKitB, &kitBankAB, &kitBankBB, &fitT,
                                                             spanBar.get(), sensBar.get(), varBar.get(), punchBar.get(), subBar.get(), &keyB, &outsB })
         c->setVisible (t == 1);
@@ -2166,6 +2229,10 @@ void PullupSelectaEditor::layoutPanel (juce::Rectangle<int> r)
         chokeBox.setBounds (col.removeFromTop (28)); col.removeFromTop (4);
         familyBox.setBounds (col.removeFromTop (28)); col.removeFromTop (4);
         grooveT.setBounds (col.removeFromTop (28));
+        rest.removeFromLeft (8);
+        auto col2 = rest.removeFromLeft (190);
+        varBox.setBounds (col2.removeFromTop (28)); col2.removeFromTop (4);
+        layersB.setBounds (col2.removeFromTop (28));
     }
 }
 
@@ -2575,6 +2642,135 @@ void PullupSelectaEditor::refreshKitRows()
         for (auto& b : row.bars) b->repaint();
     }
 }
+
+juce::String PullupSelectaEditor::songSummary() const
+{
+    const auto& s = proc.song;
+    if (s.count == 0) return "Song: empty. Add patterns with + Add.";
+    juce::StringArray parts;
+    int bars = 0;
+    for (int i = 0; i < s.count; ++i)
+    {
+        const auto& e = s.entries[(size_t) i];
+        parts.add (juce::String::charToString ((juce::juce_wchar) ('A' + e.slot)) + " x" + juce::String (e.repeats));
+        bars += (proc.patterns[(size_t) e.slot].length16 + 15) / 16 * e.repeats;
+    }
+    return juce::String ("Song ") + (s.on ? "on" : "off") + dot1 + parts.joinIntoString (", ") + dot1 + juce::String (bars) + " bars, then it loops";
+}
+
+void PullupSelectaEditor::layoutSong (juce::Rectangle<int> r)
+{
+    songArea = r;
+    auto row1 = r.removeFromTop (26);
+    songT.setBounds (row1.removeFromLeft (130)); row1.removeFromLeft (12);
+    songAddB.setBounds (row1.removeFromLeft (80)); row1.removeFromLeft (4);
+    songClearB.setBounds (row1.removeFromLeft (70));
+    dragSongB.setBounds (row1.removeFromRight (170)); row1.removeFromRight (8);
+    dragPatB.setBounds (row1.removeFromRight (180));
+    r.removeFromTop (12);
+    const int perRow = 16, cw = (r.getWidth() - (perRow - 1) * 4) / perRow;
+    for (int i = 0; i < ps::Song::kMax; ++i)
+        songChips[(size_t) i].setBounds (r.getX() + (i % perRow) * (cw + 4), r.getY() + (i / perRow) * 32, cw, 28);
+}
+
+void PullupSelectaEditor::refreshSong()
+{
+    const auto& s = proc.song;
+    const int playingEntry = proc.sequencer.songEntry.load();
+    lastSongEntry = playingEntry;
+    songT.setToggleState (s.on, juce::dontSendNotification);
+    for (int i = 0; i < ps::Song::kMax; ++i)
+    {
+        auto& c = songChips[(size_t) i];
+        const bool used = i < s.count;
+        c.setVisible (bottomTab == 2 && used);
+        if (! used) continue;
+        const auto& e = s.entries[(size_t) i];
+        c.setButtonText (juce::String (i + 1) + "  " + juce::String::charToString ((juce::juce_wchar) ('A' + e.slot)) + " x" + juce::String (e.repeats));
+        c.setToggleState (i == playingEntry, juce::dontSendNotification);
+    }
+    dragSongB.setEnabled (s.active());
+    repaint (songArea);
+}
+
+void PullupSelectaEditor::showSongEntryMenu (int i)
+{
+    if (i >= proc.song.count) return;
+    juce::PopupMenu m, pat, rep;
+    const auto e = proc.song.entries[(size_t) i];
+    for (int sl = 0; sl < ps::kSlots; ++sl)
+        pat.addItem (100 + sl, juce::String ("Pattern ") + juce::String::charToString ((juce::juce_wchar) ('A' + sl)) + dot1 + proc.presetDisplayName (sl), true, sl == e.slot);
+    for (int r : { 1, 2, 3, 4, 6, 8, 12, 16, 32 }) rep.addItem (200 + r, juce::String (r) + (r == 1 ? " time" : " times"), true, r == e.repeats);
+    m.addSectionHeader ("Part " + juce::String (i + 1));
+    m.addSubMenu ("Pattern", pat);
+    m.addSubMenu ("Repeats", rep);
+    m.addItem (1, "Move left", i > 0);
+    m.addItem (2, "Move right", i + 1 < proc.song.count);
+    m.addItem (3, "Duplicate", proc.song.count < ps::Song::kMax);
+    m.addItem (4, "Delete");
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (songChips[(size_t) i]), [this, i] (int id)
+    {
+        if (id <= 0) return;
+        auto s = proc.song;
+        auto& en = s.entries;
+        if (id >= 200) en[(size_t) i].repeats = id - 200;
+        else if (id >= 100) en[(size_t) i].slot = id - 100;
+        else if (id == 1) std::swap (en[(size_t) i], en[(size_t) i - 1]);
+        else if (id == 2) std::swap (en[(size_t) i], en[(size_t) i + 1]);
+        else if (id == 3) { for (int k = s.count; k > i + 1; --k) en[(size_t) k] = en[(size_t) k - 1]; en[(size_t) i + 1] = en[(size_t) i]; ++s.count; }
+        else if (id == 4) { for (int k = i; k + 1 < s.count; ++k) en[(size_t) k] = en[(size_t) k + 1]; --s.count; if (s.count == 0) s.on = false; }
+        proc.setSong (s);
+        showMessage (songSummary());
+        refreshSong();
+    });
+}
+
+void PullupSelectaEditor::saveMidiAs (bool song)
+{
+    juce::String msg;
+    const auto tmp = proc.exportMidi (song, msg);
+    if (! tmp.existsAsFile()) { showMessage (msg); return; }
+    chooser = std::make_unique<juce::FileChooser> ("Save MIDI", juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile (tmp.getFileName()), "*.mid");
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                          [this, tmp, msg] (const juce::FileChooser& fc)
+    {
+        auto f = fc.getResult();
+        if (f == juce::File()) return;
+        if (! f.hasFileExtension ("mid")) f = f.withFileExtension ("mid");
+        showMessage (tmp.copyFileTo (f) ? "Saved " + f.getFileName() + dot1 + msg : "Couldn't save " + f.getFullPathName() + ".");
+    });
+}
+
+void PullupSelectaEditor::showLayersMenu()
+{
+    const int pad = selPad;
+    juce::PopupMenu m;
+    const int nl = proc.layerCount (pad);
+    m.addSectionHeader ("Pad " + juce::String (pad + 1) + ": " + juce::String (nl + 1) + (nl == 0 ? " sound" : " sounds"));
+    m.addItem (1, "Add layer files...", nl < ps::Sampler::kMaxLayers);
+    const bool rec = proc.core && proc.padFromCore[(size_t) pad];
+    for (int k = 1; k <= 3; ++k)
+        m.addItem (10 + k, "From the recording: its own sound + " + juce::String (k) + " more choice" + (k > 1 ? "s" : ""), rec, rec && proc.coreVariations[(size_t) pad] == k);
+    m.addSeparator();
+    m.addItem (2, "Clear layers", nl > 0);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (layersB), [this, pad] (int id)
+    {
+        if (id == 1)
+        {
+            chooser = std::make_unique<juce::FileChooser> ("Add layers to pad " + juce::String (pad + 1), juce::File(), proc.formats.getWildcardForAllFormats());
+            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems,
+                                  [this, pad] (const juce::FileChooser& fc)
+            {
+                if (fc.getResults().isEmpty()) return;
+                showMessage (proc.addLayerFiles (pad, fc.getResults()));
+                refreshAll();
+            });
+        }
+        else if (id > 10) { showMessage (proc.setCoreVariations (pad, id - 10)); refreshAll(); }
+        else if (id == 2) { proc.clearLayers (pad); showMessage ("Pad " + juce::String (pad + 1) + " plays one sound again."); refreshAll(); }
+    });
+}
+
 
 void PullupSelectaEditor::refitRecordedPads()
 {
