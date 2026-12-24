@@ -136,6 +136,32 @@ private:
     float fracToX (double f) const;
 };
 
+/** A button that can also be dragged out of the plugin: dragging hands the DAW a file (MIDI drag-out). */
+class DragOutButton : public juce::TextButton
+{
+public:
+    using juce::TextButton::TextButton;
+    std::function<juce::File()> makeFile; // called when a drag starts
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (! dragging && e.getDistanceFromDragStart() > 6 && makeFile)
+        {
+            dragging = true;
+            const auto f = makeFile();
+            if (f.existsAsFile()) juce::DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, false, this);
+        }
+    }
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        const bool wasDragging = dragging;
+        dragging = false;
+        if (wasDragging) setState (juce::Button::buttonNormal);
+        else juce::TextButton::mouseUp (e);
+    }
+private:
+    bool dragging = false;
+};
+
 /** A thin horizontal value control, as in Nodal Selecta's kit: label and value above a rounded track.
     Drag left/right (or up/down), Shift for fine, double-click to reset, scroll to nudge. */
 class ParamBar : public juce::Component, public juce::SettableTooltipClient
@@ -205,6 +231,8 @@ public:
     void showTab (int t) { setTab (t); }
     void tick() { timerCallback(); } // for the snapshot tool
     void showKit() { setBottomTab (1); }
+    void showSong() { setBottomTab (2); }
+    void setSoundOpenForTools() { setSoundOpen (true); }
     bool keyPressed (const juce::KeyPress&) override;
     juce::String currentPresetName() const { return presetBox.getText(); }
     bool soundOpen = false;
@@ -257,7 +285,7 @@ private:
     juce::Slider bpm, grooveAmt, humanize, skip, master;
     juce::Label bpmL, grooveAmtL, humanizeL, skipL, masterL, hostL, patternL, barL;
     std::array<juce::TextButton, ps::kSlots> slots;
-    std::array<juce::TextButton, 4> pages;
+    std::array<juce::TextButton, ps::kMaxBars> pages;
     juce::ComboBox lengthBox, grooveBox, presetBox, fillBox, autoFillBox;
     juce::ToggleButton feelT { "Tempo & swing" }, compT { "Bus comp" }, followT { "Follow bar" }, midiT { "MIDI out" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> grooveAmtA, humanizeA, skipA, masterA;
@@ -286,7 +314,24 @@ private:
     juce::TextButton bankBB, soundB;
     // Rate (in a DAW) and the Macros / Kit tabs, as in Nodal Selecta
     std::array<juce::TextButton, 10> rateB;
-    juce::TextButton macrosTabB { "Macros" }, kitTabB { "Kit" };
+    juce::TextButton macrosTabB { "Macros" }, kitTabB { "Kit" }, songTabB { "Song" };
+    // Song tab (1.16): song mode, the chain of patterns, MIDI drag-out
+    juce::ToggleButton songT { "Song mode" };
+    std::array<juce::TextButton, ps::Song::kMax> songChips;
+    juce::TextButton songAddB { "+ Add" }, songClearB { "Clear" };
+    DragOutButton dragPatB { "Drag MIDI: pattern" }, dragSongB { "Drag MIDI: song" };
+    juce::Rectangle<int> songArea;
+    static constexpr int songH = 26 + 12 + 2 * 32 + 8 + 26 + 20;
+    void layoutSong (juce::Rectangle<int> r);
+    void refreshSong();
+    void showSongEntryMenu (int i);
+    void saveMidiAs (bool song);
+    juce::String songSummary() const;
+    int lastSongEntry = -2;
+    // Round robin / velocity layers (Mix tab)
+    juce::ComboBox varBox;
+    juce::TextButton layersB { "Layers" };
+    void showLayersMenu();
     int bottomTab = 0;
     static constexpr int kitH = 26 + 6 + 26 + 6 + 30 + 22 + 74 + 26 + 8 * 30 + 20;
     juce::Rectangle<int> bottomTabArea, dropArea;

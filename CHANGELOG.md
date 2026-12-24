@@ -4,6 +4,22 @@ Each version installs as its own plugin, named with its version (for example **P
 
 Downloads: the repo's **Releases** page has a zip for each version, containing the VST3 and the standalone app.
 
+## 1.16 — Song mode, MIDI drag-out, 16-bar patterns, round robin and velocity layers
+
+Plugin name `Pullup Selecta 1.16` · plugin code `Ps1g` · bundle ID `com.omnicoaudio.pullupselecta.v1-16`
+
+- **Patterns up to 16 bars** (256 steps), up from 4. New lengths are 96, 128, 192 and 256 steps. Growing a pattern repeats the beat into the new bars, as before, and the Bar buttons go up to 16.
+- **Song mode.** A new **Song** tab (next to Macros and Kit):
+  - Chain up to 32 parts, each a pattern played 1–32 times. The song loops at the end.
+  - **+ Add** appends the pattern you're editing (4 times). Click a part to change its pattern or repeats, move it, duplicate it or delete it. The part playing is lit.
+  - In a DAW the song follows the DAW's position, so starting playback, looping or jumping anywhere plays the part that belongs there. Editing the song while it plays realigns it on the next block.
+  - Saved with the project.
+- **MIDI drag-out.** **Drag MIDI: pattern** and **Drag MIDI: song** (Song tab): drag either onto a MIDI track to drop one pass of the pattern or song, as it plays (groove, humanize, conditions and probability included), at the current tempo. Click either to save a .mid file instead. Notes use the MIDI map (pad 1 = C1), with gate lengths on gated pads.
+- **Round robin and velocity layers.** Up to 8 sounds per pad (the pad's own plus 7 layers). Set them on the Mix tab:
+  - **Layers ▾**: add files of your own, or use 1–3 more choices from the recording for a pad filled from one. Choices from the recording go through the same Fit to role chain, and they refresh when the pad is refitted.
+  - **Variation**: One sound, Round robin (in turn), Velocity layers (sorted soft to hard by loudness, with velocity split evenly between them) or Random.
+  - Layers are saved with the project, and they follow the pad's character mode (MPC60 and so on). Loading a new sample onto a pad clears its layers.
+
 ## 1.15 — Multi-out, automation, timing feel, club punch
 
 Plugin name `Pullup Selecta 1.15` · plugin code `Ps1f` · bundle ID `com.omnicoaudio.pullupselecta.v1-15`

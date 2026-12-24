@@ -63,6 +63,20 @@ std::shared_ptr<const SampleSet> makeSampleSet (SampleData original, Vintage v, 
     std::reverse (s->reversed.left.begin(), s->reversed.left.end());
     std::reverse (s->reversed.right.begin(), s->reversed.right.end());
     s->autoSlices = detectSlices (original);
+    {
+        // Loudest 30 ms (RMS), for sorting velocity layers from soft to hard
+        const auto& d = s->forward;
+        const int n = d.frames(), w = std::max (1, std::min (n, (int) (0.03 * d.sampleRate)));
+        double acc = 0, best = 0;
+        for (int i = 0; i < n; ++i)
+        {
+            const double l = d.left[(size_t) i], r = d.stereo() ? d.right[(size_t) i] : l;
+            acc += 0.5 * (l * l + r * r);
+            if (i >= w) { const double l0 = d.left[(size_t) (i - w)], r0 = d.stereo() ? d.right[(size_t) (i - w)] : l0; acc -= 0.5 * (l0 * l0 + r0 * r0); }
+            best = std::max (best, acc / w);
+        }
+        s->loudnessDb = best > 1e-12 ? (float) (10 * std::log10 (best)) : -100.f;
+    }
     s->original = std::move (original);
     s->placeholderKey = std::move (key);
     return s;
@@ -108,10 +122,38 @@ void Sampler::allNotesOff()
     for (auto& v : voices) { v.active = false; v.set.reset(); }
 }
 
+std::shared_ptr<const SampleSet> Sampler::pickSet (int pad, float velocity)
+{
+    const auto& L = layers[(size_t) pad];
+    const int mode = params[(size_t) pad].variation;
+    if (mode == 0 || L.empty() || ! samples[(size_t) pad]) return samples[(size_t) pad];
+    const SampleSet* all[kMaxLayers + 1];
+    int n = 0;
+    all[n++] = samples[(size_t) pad].get();
+    for (const auto& s : L) if (s && n <= kMaxLayers) all[n++] = s.get();
+    int k = 0;
+    if (mode == 1) k = (int) (rrCounter[(size_t) pad]++ % (uint32_t) n);
+    else if (mode == 3)
+    {
+        varRng ^= varRng << 13; varRng ^= varRng >> 17; varRng ^= varRng << 5;
+        k = (int) (varRng % (uint32_t) n);
+    }
+    else
+    {
+        // Velocity layers: soft to hard by loudness, velocity split evenly across them
+        for (int i = 1; i < n; ++i)
+            for (int j = i; j > 0 && all[j]->loudnessDb < all[j - 1]->loudnessDb; --j) std::swap (all[j], all[j - 1]);
+        k = std::clamp ((int) ((std::clamp (velocity, 1.0f, 127.0f) - 1.0f) / 127.0f * (float) n), 0, n - 1);
+    }
+    if (all[k] == samples[(size_t) pad].get()) return samples[(size_t) pad];
+    for (const auto& s : L) if (s.get() == all[k]) return s;
+    return samples[(size_t) pad];
+}
+
 void Sampler::trigger (const TriggerEvent& e, int offset)
 {
     if (e.pad < 0 || e.pad >= kPads) return;
-    const auto set = samples[(size_t) e.pad];
+    const auto set = pickSet (e.pad, e.velocity);
     if (! set || set->forward.frames() < 2) return;
 
     const PadParams& p = params[(size_t) e.pad];

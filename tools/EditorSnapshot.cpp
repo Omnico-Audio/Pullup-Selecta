@@ -1,3 +1,4 @@
+#include "../Source/engine/PatternTools.h"
 // Renders the editor to a PNG without opening a window:
 //   EditorSnapshot out.png            default view
 //   EditorSnapshot out.png step       a step selected (Step tab)
@@ -8,7 +9,7 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
     const juce::String mode0 = argc > 2 ? argv[2] : "";
-    if (mode0 == "vst" || mode0 == "core" || mode0 == "kit")
+    if (mode0 == "vst" || mode0 == "core" || mode0 == "kit" || mode0 == "song" || mode0 == "mix")
         juce::AudioProcessor::setTypeOfNextNewPlugin (juce::AudioProcessor::wrapperType_VST3); // the plugin's layout (no Play or BPM)
     PullupSelectaProcessor p;
     p.prepareToPlay (48000, 512);
@@ -32,6 +33,13 @@ int main (int argc, char** argv)
         for (int i = 0; i < 1200 && ! done; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
         p.buildKitFromCore (0);
     }
+    if (mode == "song")
+    {
+        ps::Song sg; sg.on = true; sg.count = 5;
+        sg.entries[0] = { 0, 4 }; sg.entries[1] = { 1, 2 }; sg.entries[2] = { 0, 4 }; sg.entries[3] = { 2, 1 }; sg.entries[4] = { 3, 8 };
+        p.setSong (sg);
+        p.edit ([&] { ps::extendPattern (p.patterns[0], 128); });
+    }
     p.internalPlaying = true;
     juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi;
     for (int i = 0; i < 150; ++i) p.processBlock (buf, midi); // ~1.6 s in, playhead mid-bar
@@ -40,6 +48,8 @@ int main (int argc, char** argv)
     if (mode == "step") e->selectStep (4, 6);
     if (mode == "core") { e->selectPad (2, false); e->showKit(); }
     if (mode == "kit") e->showKit();
+    if (mode == "song") e->showSong();
+    if (mode == "mix") { e->selectPad (4, false); e->setSoundOpenForTools(); e->showTab (2); }
     if (mode == "keys")
     {
         // Prints the preset name after each arrow press, and after the on-screen buttons.

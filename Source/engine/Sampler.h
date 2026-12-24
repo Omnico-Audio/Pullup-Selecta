@@ -42,6 +42,7 @@ struct PadParams
     bool sliceOn = false;
     int sliceCount = 8;    // 0 = automatic (transients)
     float sliceFadeMs = 8;
+    int variation = 0;     // with extra layers: 0 off, 1 round robin, 2 velocity layers, 3 random
     int out = 0;           // output: 0 = main, 1..7 = auxiliary stereo outputs 2..8 (falls back to main when disabled) // fade wherever a hit ends early (end point, slice, decay, gate, choke) so nothing clicks
 };
 
@@ -52,6 +53,7 @@ struct SampleSet
     SampleData forward, reversed; // with the vintage mode baked in
     std::vector<double> autoSlices; // start points as fractions, from transient detection
     std::string placeholderKey;     // non-empty for built-in placeholder sounds
+    float loudnessDb = -100;        // loudest 30 ms, for ordering velocity layers
 };
 
 std::shared_ptr<const SampleSet> makeSampleSet (SampleData original, Vintage v, std::string placeholderKey = {});
@@ -66,6 +68,11 @@ public:
 
     std::array<PadParams, kPads> params;
     std::array<std::shared_ptr<const SampleSet>, kPads> samples;
+    /** Extra sounds per pad for round robin, velocity layers or random (up to 7, plus the pad's own). */
+    static constexpr int kMaxLayers = 7;
+    std::array<std::vector<std::shared_ptr<const SampleSet>>, kPads> layers;
+    /** Which sound a hit plays: the pad's own, or one of its layers, by the pad's variation mode. */
+    std::shared_ptr<const SampleSet> pickSet (int pad, float velocity);
 
     float masterGain = 0.8f;
     bool busComp = true;
@@ -116,6 +123,8 @@ private:
 
     double sr = 44100;
     int64_t ageCounter = 0;
+    std::array<uint32_t, kPads> rrCounter {};
+    uint32_t varRng = 0x2545F491u;
     std::array<Voice, 64> voices;
     double compEnv = 0;
     Biquad busHp;

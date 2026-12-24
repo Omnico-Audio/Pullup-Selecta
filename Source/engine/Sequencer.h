@@ -56,6 +56,23 @@ struct SeqSettings
     int autoFillEvery = 0;       // 0 = off, else a fill ends every N bars
 };
 
+/** Song mode: a chain of patterns, each played a number of times, looping at the end (1.16). */
+struct SongEntry { int slot = 0; int repeats = 1; };
+struct Song
+{
+    static constexpr int kMax = 32;
+    bool on = false;
+    int count = 0;
+    std::array<SongEntry, kMax> entries {};
+    bool active() const { return on && count > 0; }
+    bool operator== (const Song& o) const
+    {
+        if (on != o.on || count != o.count) return false;
+        for (int i = 0; i < count; ++i) if (entries[(size_t) i].slot != o.entries[(size_t) i].slot || entries[(size_t) i].repeats != o.entries[(size_t) i].repeats) return false;
+        return true;
+    }
+};
+
 struct TriggerEvent
 {
     int64_t sample = 0;     // absolute sample time
@@ -90,6 +107,14 @@ public:
     void selectSlot (int s, bool immediate);
 
     std::vector<GrooveTemplate>& grooves() { return grooveList; }
+
+    /** Song chain. Set under the caller's model lock; playback realigns to the song position on the next block. */
+    void setSong (const Song& s) { if (! (s == song)) { song = s; songChanged = true; } }
+    const Song& getSong() const { return song; }
+    std::atomic<int> songEntry { -1 };   // entry under the playhead, -1 when not in song mode or stopped
+    std::atomic<int> songRepeat { 0 };   // which pass of that entry (0-based)
+    /** Length of one pass through the song in ticks (0 if empty). */
+    int64_t songTicks() const;
 
     void process (const Transport& t, int numSamples, const std::array<PadFlags, kPads>& pads,
                   const SeqSettings& settings, std::vector<BlockEvent>& out);
@@ -130,6 +155,10 @@ private:
     bool wasRunning = false, lastArm = false;
     uint32_t probState = 0x9E3779B9u;
     double curBpm = 120;
+    Song song;
+    bool songChanged = false;
+    int songIndex = 0;
+    void alignSong (int64_t tick);
     std::array<PinkNoise, kPads> driftT, driftV; // per-lane timing and velocity drift
     PinkNoise hand;                              // shared by hats and shakers: one "hand"
     double handValue = 0;

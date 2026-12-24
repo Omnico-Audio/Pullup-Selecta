@@ -39,7 +39,7 @@ bool samePattern (const Pattern& a, const Pattern& b)
 
 void extendPattern (Pattern& p, int newLength16)
 {
-    newLength16 = std::clamp (newLength16, 1, 64);
+    newLength16 = std::clamp (newLength16, 1, kMaxLength16);
     if (newLength16 <= p.length16) { p.length16 = newLength16; return; }
     Pattern before = p;
     p.length16 = newLength16;
