@@ -42,7 +42,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PullupSelectaProcessor::crea
         NormalisableRange<float> dec (10.f, 4000.f); dec.setSkewForCentre (400.f);
         p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { padParamID (pad, 1), 1 }, pre + "Decay", dec, defaultPadParams (pad).decayMs,
                                                              AudioParameterFloatAttributes().withLabel ("ms")));
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { padParamID (pad, 2), 1 }, pre + "Level", NormalisableRange<float> (0.f, 1.f), 0.8f));
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { padParamID (pad, 2), 1 }, pre + "Level", NormalisableRange<float> (0.f, 1.f), defaultPadParams (pad).level));
         p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { padParamID (pad, 3), 1 }, pre + "Pan", NormalisableRange<float> (-1.f, 1.f), 0.f));
         p.push_back (std::make_unique<AudioParameterBool> (ParameterID { padParamID (pad, 4), 1 }, pre + "Mute", false));
     }
@@ -70,6 +70,9 @@ PullupSelectaProcessor::PullupSelectaProcessor()
     coreLayer.fill (-1);
     for (auto& row : padLast) for (auto& v : row) v = std::numeric_limits<float>::quiet_NaN();
     syncPadParamsToHost();
+    retireReplaced();
+    undoBase = currentUndoState();
+    undoSeenCount = editCount;
     syncTimer.startTimerHz (15);
 }
 
@@ -404,6 +407,104 @@ void PullupSelectaProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     pendingAuditions.reserve (256);
 }
 
+void PullupSelectaProcessor::retireReplaced()
+{
+    // Message thread. Any sound that left a pad (or its layers) since the last call is kept in `retired`.
+    std::array<std::shared_ptr<const SampleSet>, kPads> nowS;
+    std::array<std::vector<std::shared_ptr<const SampleSet>>, kPads> nowL;
+    {
+        const juce::ScopedLock sl (modelLock);
+        nowS = sampler.samples;
+        nowL = sampler.layers;
+    }
+    for (int p = 0; p < kPads; ++p)
+    {
+        if (heldSamples[(size_t) p] != nowS[(size_t) p])
+        {
+            if (heldSamples[(size_t) p]) retired.push_back (heldSamples[(size_t) p]);
+            heldSamples[(size_t) p] = nowS[(size_t) p];
+        }
+        for (auto& old : heldLayers[(size_t) p])
+            if (old && std::find (nowL[(size_t) p].begin(), nowL[(size_t) p].end(), old) == nowL[(size_t) p].end()) retired.push_back (old);
+        heldLayers[(size_t) p] = nowL[(size_t) p];
+    }
+}
+
+PullupSelectaProcessor::UndoState PullupSelectaProcessor::currentUndoState() const
+{
+    UndoState u;
+    PadsSnapshot snap;
+    {
+        const juce::ScopedLock sl (modelLock);
+        u.patterns = patternsToTree();
+        snap.params = sampler.params;
+    }
+    // Pad settings without the audio (samples left empty, so nothing is encoded); names aren't compared,
+    // because they follow the sample, which undo doesn't change
+    for (auto& p : snap.params) p.name.clear();
+    snap.coreVars = coreVariations;
+    u.pads = padsToTree (snap);
+    u.params = snap.params;
+    return u;
+}
+
+void PullupSelectaProcessor::captureUndo()
+{
+    if (editCount == undoSeenCount) return;
+    if (juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown()) return; // wait for the gesture to finish
+    undoSeenCount = editCount;
+    auto now = currentUndoState();
+    if (! undoBase.patterns.isValid()) { undoBase = std::move (now); return; }
+    if (now.patterns.isEquivalentTo (undoBase.patterns) && now.pads.isEquivalentTo (undoBase.pads)) return;
+    undoStack.push_back (std::move (undoBase));
+    if (undoStack.size() > 100) undoStack.erase (undoStack.begin());
+    redoStack.clear();
+    undoBase = std::move (now);
+}
+
+void PullupSelectaProcessor::applyUndoState (const UndoState& u)
+{
+    {
+        const juce::ScopedLock sl (modelLock);
+        patternsFromTree (u.patterns);
+        for (int p = 0; p < kPads; ++p)
+        {
+            auto restored = u.params[(size_t) p];
+            restored.name = sampler.params[(size_t) p].name; // the name stays with the sound
+            sampler.params[(size_t) p] = restored;
+        }
+    }
+    undoBase = u;
+    ++editCount;
+    undoSeenCount = editCount;
+}
+
+juce::String PullupSelectaProcessor::undo()
+{
+    captureUndo();
+    if (undoStack.empty()) return "Nothing to undo.";
+    redoStack.push_back (currentUndoState());
+    applyUndoState (undoStack.back());
+    undoStack.pop_back();
+    return "Undone." + juce::String (undoStack.empty() ? "" : " " + juce::String ((int) undoStack.size()) + " more step(s) to undo.");
+}
+
+juce::String PullupSelectaProcessor::redo()
+{
+    if (redoStack.empty()) return "Nothing to redo.";
+    undoStack.push_back (currentUndoState());
+    applyUndoState (redoStack.back());
+    redoStack.pop_back();
+    return "Redone.";
+}
+
+void PullupSelectaProcessor::collectRetired()
+{
+    // Only this list still holds them: no voice is playing them, so free them here, on the message thread
+    retired.erase (std::remove_if (retired.begin(), retired.end(), [] (const auto& s) { return s.use_count() <= 1; }), retired.end());
+    retiredPreviews.erase (std::remove_if (retiredPreviews.begin(), retiredPreviews.end(), [] (const auto& s) { return s.use_count() <= 1; }), retiredPreviews.end());
+}
+
 void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
@@ -418,6 +519,7 @@ void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     {
         const auto m = meta.getMessage();
         const int note = m.getNoteNumber();
+        if (m.isAllNotesOff() || m.isAllSoundOff()) sampler.requestFadeAll(); // CC 123 / 120 from the DAW
         if (m.isNoteOn())
         {
             if (note >= 36 && note <= 51 && numHits < midiHits.size()) midiHits[numHits++] = { meta.samplePosition, note - 36, (float) m.getVelocity() };
@@ -449,11 +551,19 @@ void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         {
             t.playing = true;
             t.bpm = internalBpm.load();
-            t.ppqPosition = internalPpq;
-            internalPpq += n / currentSampleRate * t.bpm / 60.0;
+            // Whole samples since the last tempo change: the position never drifts however long it plays
+            if (t.bpm != internalBpmAt)
+            {
+                if (internalBpmAt > 0) internalPpqBase += (double) internalSamples / currentSampleRate * internalBpmAt / 60.0;
+                internalSamples = 0;
+                internalBpmAt = t.bpm;
+            }
+            t.ppqPosition = internalPpqBase + (double) internalSamples / currentSampleRate * t.bpm / 60.0;
+            internalSamples += n;
+            internalPpq = t.ppqPosition;
             effectiveBpm = t.bpm;
         }
-        else internalPpq = 0;
+        else { internalPpq = 0; internalPpqBase = 0; internalSamples = 0; internalBpmAt = 0; }
     }
 
     SeqSettings s;
@@ -468,6 +578,8 @@ void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     s.fillChoice = (int) params.getRawParameterValue (ID::fillChoice)->load();
     s.autoFillEvery = autoFillBars ((int) params.getRawParameterValue (ID::autoFill)->load());
     s.seed = humanizeSeed.load();
+    if (t.playing && ! wasTransportRunning) sampler.resetVariation (s.seed); // round robin and Random layers replay the same way
+    wasTransportRunning = t.playing;
 
     sampler.masterGain = params.getRawParameterValue (ID::master)->load();
     sampler.busComp = params.getRawParameterValue (ID::busComp)->load() > 0.5f;
@@ -475,8 +587,10 @@ void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     auto* L = buffer.getWritePointer (0);
     auto* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : L;
 
+    blockEvents.clear(); // cleared every block, so a missed lock never re-sends the last block's notes
     const juce::ScopedTryLock sl (modelLock);
-    if (sl.isLocked())
+    const bool locked = sl.isLocked();
+    if (locked)
     {
         applyPadAutomation();
         std::array<PadFlags, kPads> flags;
@@ -485,7 +599,6 @@ void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
             const auto& pp = sampler.params[(size_t) p];
             flags[(size_t) p] = { pp.mute, pp.solo, pp.followGroove, pp.accent, padFeel[(size_t) p].load() };
         }
-        blockEvents.clear();
         sequencer.process (t, n, flags, s, blockEvents);
         for (auto& e : blockEvents) sampler.trigger (e.ev, e.offset);
         sampler.busHighPassHz = sequencer.busHighPassHz.load();
@@ -505,6 +618,8 @@ void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         }
     }
     {
+        // Voices are only ever touched by the audio thread (other threads ask through requestFadeAll),
+        // so rendering is safe even in the rare block where the pattern lock was busy.
         // Main plus any outputs the DAW has enabled; pads routed to a disabled output play on main
         std::array<float*, Sampler::kMaxOuts> ol {}, orr {};
         ol[0] = L; orr[0] = R;
@@ -547,9 +662,9 @@ void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
                     pendingOffs[(size_t) i] = pendingOffs[(size_t) --numPendingOffs];
                     break;
                 }
+            if (numPendingOffs >= (int) pendingOffs.size()) return; // no room to remember its note-off: don't start a note that would hang
             midi.addEvent (juce::MidiMessage::noteOn (1, 36 + pad, (juce::uint8) juce::jlimit (1, 127, juce::roundToInt (vel))), offset);
-            if (numPendingOffs < (int) pendingOffs.size())
-                pendingOffs[(size_t) numPendingOffs++] = { midiClock + offset + juce::jmax<int64_t> (1, (int64_t) (lengthSec * currentSampleRate)), pad };
+            pendingOffs[(size_t) numPendingOffs++] = { midiClock + offset + juce::jmax<int64_t> (1, (int64_t) (lengthSec * currentSampleRate)), pad };
         };
         if (running)
             for (auto& e : blockEvents)
@@ -559,7 +674,7 @@ void PullupSelectaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
                 const double len = pp.gated && e.ev.hasStep ? stepLen * e.ev.step.gate / 100.0 : stepLen * 0.5; // gated pads keep their gate length
                 noteOn (e.ev.pad, e.ev.velocity, juce::jlimit (0, n - 1, e.offset), juce::jmax (0.01, len));
             }
-        if (sendMidi)
+        if (sendMidi && locked) // only hits that actually played
             for (size_t h = 0; h < numHits; ++h)
                 noteOn (midiHits[h].pad, midiHits[h].velocity, juce::jlimit (0, n - 1, midiHits[h].offset), 0.1);
     }
@@ -667,7 +782,14 @@ void PullupSelectaProcessor::restorePlaceholder (int pad)
 {
     const auto& s = placeholderSounds()[(size_t) pad];
     auto set = makeSampleSet (synthesizePlaceholder (s.key), sampler.params[(size_t) pad].vintage, s.key);
-    edit ([&] { sampler.samples[(size_t) pad] = std::move (set); sampler.layers[(size_t) pad].clear(); sampler.params[(size_t) pad].name = s.name; });
+    const bool wasFromCore = padFromCore[(size_t) pad];
+    edit ([&]
+    {
+        sampler.samples[(size_t) pad] = std::move (set);
+        sampler.layers[(size_t) pad].clear();
+        sampler.params[(size_t) pad].name = s.name;
+        if (wasFromCore) sampler.params[(size_t) pad].level = defaultPadParams (pad).level; // back to the built-in kit's balance
+    });
     padFromCore[(size_t) pad] = false;
     coreVariations[(size_t) pad] = 0;
 }
@@ -955,12 +1077,12 @@ void PullupSelectaProcessor::refreshBaselines()
     }
 }
 
-juce::ValueTree PullupSelectaProcessor::padsToTree() const
+juce::ValueTree PullupSelectaProcessor::padsToTree (const PadsSnapshot& snap) const
 {
     juce::ValueTree pads ("Pads");
     for (int i = 0; i < kPads; ++i)
     {
-        const auto& p = sampler.params[(size_t) i];
+        const auto& p = snap.params[(size_t) i];
         juce::ValueTree t ("Pad");
         t.setProperty ("name", juce::String (p.name), nullptr).setProperty ("fam", p.family, nullptr)
          .setProperty ("tune", p.tune, nullptr).setProperty ("start", p.start, nullptr).setProperty ("end", p.end, nullptr)
@@ -972,11 +1094,11 @@ juce::ValueTree PullupSelectaProcessor::padsToTree() const
          .setProperty ("solo", p.solo, nullptr).setProperty ("slice", p.sliceOn, nullptr).setProperty ("slices", p.sliceCount, nullptr)
          .setProperty ("sfade", p.sliceFadeMs, nullptr)
          .setProperty ("mlock", p.lockMutate, nullptr).setProperty ("out", p.out, nullptr).setProperty ("var", p.variation, nullptr)
-         .setProperty ("cvars", coreVariations[(size_t) i], nullptr);
-        for (const auto& l : sampler.layers[(size_t) i])
+         .setProperty ("cvars", snap.coreVars[(size_t) i], nullptr);
+        for (const auto& l : snap.layers[(size_t) i])
             if (l) { juce::ValueTree lt ("Layer"); putPcm (lt, l->original); t.appendChild (lt, nullptr); }
 
-        if (const auto& set = sampler.samples[(size_t) i])
+        if (const auto& set = snap.samples[(size_t) i])
         {
             if (! set->placeholderKey.empty()) t.setProperty ("key", juce::String (set->placeholderKey), nullptr);
             else
@@ -999,8 +1121,15 @@ juce::ValueTree PullupSelectaProcessor::padsToTree() const
     return pads;
 }
 
-void PullupSelectaProcessor::padsFromTree (const juce::ValueTree& pads)
+PullupSelectaProcessor::PadsSnapshot PullupSelectaProcessor::padsFromTree (const juce::ValueTree& pads) const
 {
+    PadsSnapshot snap;
+    {
+        // Pads missing from the save keep what they have now
+        const juce::ScopedLock sl (modelLock);
+        snap.params = sampler.params; snap.samples = sampler.samples; snap.layers = sampler.layers;
+        snap.coreVars = coreVariations;
+    }
     for (int i = 0; i < kPads && i < pads.getNumChildren(); ++i)
     {
         const auto t = pads.getChild (i);
@@ -1019,12 +1148,12 @@ void PullupSelectaProcessor::padsFromTree (const juce::ValueTree& pads)
         p.lockMutate = t.getProperty ("mlock", p.lockMutate);
         p.out = juce::jlimit (0, Sampler::kMaxOuts - 1, (int) t.getProperty ("out", 0));
         p.variation = juce::jlimit (0, 3, (int) t.getProperty ("var", 0));
-        coreVariations[(size_t) i] = juce::jlimit (0, 3, (int) t.getProperty ("cvars", 0));
+        snap.coreVars[(size_t) i] = juce::jlimit (0, 3, (int) t.getProperty ("cvars", 0));
         std::vector<std::shared_ptr<const SampleSet>> lay;
         for (const auto lt : t)
             if (lt.hasType ("Layer") && (int) lay.size() < Sampler::kMaxLayers)
                 if (SampleData ld; getPcm (lt, ld)) lay.push_back (makeSampleSet (std::move (ld), p.vintage));
-        sampler.layers[(size_t) i] = std::move (lay);
+        snap.layers[(size_t) i] = std::move (lay);
 
         std::shared_ptr<const SampleSet> set;
         if (t.hasProperty ("pcm"))
@@ -1052,15 +1181,16 @@ void PullupSelectaProcessor::padsFromTree (const juce::ValueTree& pads)
             const auto key = t.getProperty ("key", placeholderSounds()[(size_t) i].key).toString().toStdString();
             set = makeSampleSet (synthesizePlaceholder (key), p.vintage, key);
         }
-        sampler.params[(size_t) i] = p;
-        sampler.samples[(size_t) i] = std::move (set);
+        snap.params[(size_t) i] = p;
+        snap.samples[(size_t) i] = std::move (set);
     }
+    return snap;
 }
 
 void PullupSelectaProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     juce::ValueTree root ("PullupSelecta");
-    root.setProperty ("version", 2, nullptr);
+    root.setProperty ("version", 3, nullptr); // 3 (1.17): outputs, layers, song, club-punch settings (all optional on load)
     root.setProperty ("savedBy", JucePlugin_VersionString, nullptr); // plugin version, for importing into later versions
     root.appendChild (params.copyState(), nullptr);
     {
@@ -1079,7 +1209,16 @@ void PullupSelectaProcessor::getStateInformation (juce::MemoryBlock& dest)
         for (int i = 0; i < song.count; ++i)
             st.appendChild (juce::ValueTree ("Entry").setProperty ("slot", song.entries[(size_t) i].slot, nullptr).setProperty ("rep", song.entries[(size_t) i].repeats, nullptr), nullptr);
         root.appendChild (st, nullptr);
-        root.appendChild (padsToTree(), nullptr);
+    }
+    {
+        // Copy the pads under the lock (cheap: shared pointers), then encode the audio outside it
+        PadsSnapshot snap;
+        {
+            const juce::ScopedLock sl (modelLock);
+            snap.params = sampler.params; snap.samples = sampler.samples; snap.layers = sampler.layers;
+        }
+        snap.coreVars = coreVariations;
+        root.appendChild (padsToTree (snap), nullptr);
     }
     if (core)
     {
@@ -1111,66 +1250,81 @@ void PullupSelectaProcessor::setStateInformation (const void* data, int size)
         const auto parts = juce::StringArray::fromTokens (root.getProperty ("coreLayers", "").toString(), ",", "");
         for (int i = 0; i < kPads && i < parts.size(); ++i) coreLayer[(size_t) i] = parts[i].getIntValue();
     }
+    // Everything slow (migration, decoding audio, rebuilding the analysis) happens outside the lock;
+    // the lock is held only to swap the results in, so playback never stalls.
+    auto pts = root.getChildWithName ("Patterns");
+    auto pads = root.getChildWithName ("Pads");
+    if ((int) root.getProperty ("version", 1) < 2)
+    {
+        // Version 1 had melodic pads in Bank B. Keep Kick 2, Snare 2 and Perc 2 (now Conga), drop the rest.
+        static const std::pair<int, int> keep[] { { 8, 12 }, { 9, 13 }, { 12, 14 } }; // new pad, old pad
+        auto remap = [] (const juce::ValueTree& oldList, const juce::Identifier& childType, const juce::ValueTree& blank)
+        {
+            juce::ValueTree out (oldList.getType());
+            for (int i = 0; i < kPads; ++i)
+            {
+                int from = i < 8 ? i : -1;
+                for (auto& [n, o] : keep) if (n == i) from = o;
+                auto c = from >= 0 && from < oldList.getNumChildren() ? oldList.getChild (from).createCopy() : blank.createCopy();
+                if (! c.hasType (childType)) c = blank.createCopy();
+                out.appendChild (c, nullptr);
+            }
+            return out;
+        };
+        juce::ValueTree newPts ("Patterns");
+        for (const auto pt : pts)
+        {
+            auto np = remap (pt, "Row", juce::ValueTree ("Row").setProperty ("res", (int) Res::S16, nullptr));
+            np.copyPropertiesFrom (pt, nullptr);
+            newPts.appendChild (np, nullptr);
+        }
+        pts = newPts;
+        pads = remap (pads, "Pad", juce::ValueTree ("Pad"));
+    }
+    // Version 3 (1.17) only added optional fields, so versions 2 and 3 load the same way.
+    auto snap = padsFromTree (pads);
+    Song newSong;
+    if (auto st = root.getChildWithName ("Song"); st.isValid())
+    {
+        newSong.on = (bool) st.getProperty ("on", false);
+        for (const auto e : st)
+            if (e.hasType ("Entry") && newSong.count < Song::kMax)
+                newSong.entries[(size_t) newSong.count++] = { juce::jlimit (0, kSlots - 1, (int) e.getProperty ("slot", 0)), juce::jlimit (1, 32, (int) e.getProperty ("rep", 1)) };
+    }
+    std::shared_ptr<chopper::ChopperSession> newCore;
+    std::array<bool, kPads> newFromCore {};
+    if (auto c = root.getChildWithName ("ChopperSession"); c.isValid())
+    {
+        auto session = std::make_shared<chopper::ChopperSession>();
+        session->setRoleTemplate (corePadRoles());
+        if (session->fromValueTree (c))
+        {
+            newCore = session;
+            const auto mask = c["padsFromCore"].toString();
+            for (int i = 0; i < kPads && i < mask.length(); ++i) newFromCore[(size_t) i] = mask[i] == '1';
+        }
+    }
+    sampler.requestFadeAll(); // whatever is sounding fades out rather than cutting off
     {
         const juce::ScopedLock sl (modelLock);
-        sampler.allNotesOff();
         sequencer.grooves()[kPresetSwingIndex].swing = root.getProperty ("swing", 0.58);
-        auto pts = root.getChildWithName ("Patterns");
-        auto pads = root.getChildWithName ("Pads");
-        if ((int) root.getProperty ("version", 1) < 2)
-        {
-            // Version 1 had melodic pads in Bank B. Keep Kick 2, Snare 2 and Perc 2 (now Conga), drop the rest.
-            static const std::pair<int, int> keep[] { { 8, 12 }, { 9, 13 }, { 12, 14 } }; // new pad, old pad
-            auto remap = [] (const juce::ValueTree& oldList, const juce::Identifier& childType, const juce::ValueTree& blank)
-            {
-                juce::ValueTree out (oldList.getType());
-                for (int i = 0; i < kPads; ++i)
-                {
-                    int from = i < 8 ? i : -1;
-                    for (auto& [n, o] : keep) if (n == i) from = o;
-                    auto c = from >= 0 && from < oldList.getNumChildren() ? oldList.getChild (from).createCopy() : blank.createCopy();
-                    if (! c.hasType (childType)) c = blank.createCopy();
-                    out.appendChild (c, nullptr);
-                }
-                return out;
-            };
-            juce::ValueTree newPts ("Patterns");
-            for (const auto pt : pts)
-            {
-                auto np = remap (pt, "Row", juce::ValueTree ("Row").setProperty ("res", (int) Res::S16, nullptr));
-                np.copyPropertiesFrom (pt, nullptr);
-                newPts.appendChild (np, nullptr);
-            }
-            pts = newPts;
-            pads = remap (pads, "Pad", juce::ValueTree ("Pad"));
-        }
         patternsFromTree (pts);
-        padsFromTree (pads);
-        song = {};
-        if (auto st = root.getChildWithName ("Song"); st.isValid())
-        {
-            song.on = (bool) st.getProperty ("on", false);
-            for (const auto e : st)
-                if (e.hasType ("Entry") && song.count < Song::kMax)
-                    song.entries[(size_t) song.count++] = { juce::jlimit (0, kSlots - 1, (int) e.getProperty ("slot", 0)), juce::jlimit (1, 64, (int) e.getProperty ("rep", 1)) };
-        }
+        sampler.params = snap.params;
+        sampler.samples = snap.samples;
+        sampler.layers = snap.layers;
+        coreVariations = snap.coreVars;
+        song = newSong;
         sequencer.setSong (song);
-        core.reset();
-        padFromCore.fill (false);
-        if (auto c = root.getChildWithName ("ChopperSession"); c.isValid())
-        {
-            auto session = std::make_shared<chopper::ChopperSession>();
-            session->setRoleTemplate (corePadRoles());
-            if (session->fromValueTree (c))
-            {
-                core = session;
-                const auto mask = c["padsFromCore"].toString();
-                for (int i = 0; i < kPads && i < mask.length(); ++i) padFromCore[(size_t) i] = mask[i] == '1';
-            }
-        }
-        refreshBaselines();
+        core = newCore;
+        padFromCore = newFromCore;
         sequencer.selectSlot ((int) root.getProperty ("slot", 0), true);
     }
+    retireReplaced();
+    refreshBaselines();
+    // A freshly opened project starts with an empty undo history
+    undoStack.clear(); redoStack.clear();
+    undoBase = currentUndoState();
+    undoSeenCount = editCount;
     // The saved pad settings win over the saved parameter values; make the DAW's view match them
     for (auto& row : padLast) for (auto& v : row) v = std::numeric_limits<float>::quiet_NaN();
     syncPadParamsToHost();
@@ -1180,7 +1334,7 @@ void PullupSelectaProcessor::setStateInformation (const void* data, int size)
     });
 }
 
-juce::AudioProcessorEditor* PullupSelectaProcessor::createEditor() { return new PullupSelectaEditor (*this); }
+juce::AudioProcessorEditor* PullupSelectaProcessor::createEditor() { return new PullupSelectaWindow (*this); }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new PullupSelectaProcessor(); }
 

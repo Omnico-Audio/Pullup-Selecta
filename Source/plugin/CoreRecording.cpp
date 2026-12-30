@@ -210,6 +210,7 @@ juce::String PullupSelectaProcessor::applyCorePad (int pad)
     const int idx = core->getResult().kit.size() > (size_t) pad ? core->getResult().kit[(size_t) pad].sliceIndex() : -1;
     if (idx < 0) return "Nothing in the recording suits pad " + juce::String (pad + 1) + ".";
 
+    const bool wasFromCore = padFromCore[(size_t) pad];
     SampleData d;
     if (auto err = renderCoreSound (pad, core->getResult().kit[(size_t) pad].selected, true, d); err.isNotEmpty()) return err;
     const double lenMs = 1000.0 * d.frames() / d.sampleRate;
@@ -231,6 +232,9 @@ juce::String PullupSelectaProcessor::applyCorePad (int pad)
         sampler.samples[(size_t) pad] = std::move (set);
         sampler.layers[(size_t) pad] = std::move (vars);
         auto& p = sampler.params[(size_t) pad];
+        // Fit to role has already balanced the sound, so a pad newly filled from the recording starts at an even level
+        // (the built-in kit's per-pad levels would turn hats and shakers down twice)
+        if (! wasFromCore && coreFitToRole) p.level = 0.8f;
         p.name = label;
         p.start = 0; p.end = 1;
         p.sliceOn = false; p.reverse = false;
@@ -318,14 +322,13 @@ void PullupSelectaProcessor::auditionCoreSlice (int sliceIndex)
     d->left.assign (a.buffer.getReadPointer (0), a.buffer.getReadPointer (0) + n);
     if (a.buffer.getNumChannels() > 1) d->right.assign (a.buffer.getReadPointer (1), a.buffer.getReadPointer (1) + n);
     std::shared_ptr<const SampleData> c = d;
+    retiredPreviews.push_back (c); // kept here until the audio thread lets go, so it never frees one
     {
         const juce::ScopedLock al (auditionLock);
         preview = c;
         previewNew = true;
     }
-    // Keep the last few alive here so the audio thread never frees one.
-    previewKeep2 = previewKeep;
-    previewKeep = c;
+    collectRetired();
 }
 
 void PullupSelectaProcessor::useSynthKit()
@@ -642,23 +645,41 @@ void PullupSelectaProcessor::renderPreview (float* L, float* R, int n)
 {
     {
         const juce::ScopedTryLock al (auditionLock);
-        if (al.isLocked() && previewNew) { previewPlaying = preview; previewPos = 0; previewNew = false; }
+        if (al.isLocked() && previewNew)
+        {
+            // The sound already playing fades out over 5 ms while the new one starts
+            if (previewPlaying) { previewOld = previewPlaying; previewOldPos = previewPos; previewOldGain = 1; }
+            previewPlaying = preview; previewPos = 0; previewNew = false;
+        }
     }
-    if (! previewPlaying) return;
-    const auto& d = *previewPlaying;
-    const double inc = d.sampleRate / currentSampleRate;
-    const int frames = d.frames();
-    for (int i = 0; i < n; ++i)
+    const double fadeLen = juce::jmax (1.0, 0.005 * currentSampleRate);
+    auto play = [&] (std::shared_ptr<const SampleData>& sp, double& pos, double* fadingGain)
     {
-        const int i0 = (int) previewPos;
-        if (i0 + 1 >= frames) { previewPlaying = nullptr; break; }
-        const float fr = (float) (previewPos - i0);
-        const float l = d.left[(size_t) i0] + (d.left[(size_t) i0 + 1] - d.left[(size_t) i0]) * fr;
-        const float r = d.stereo() ? d.right[(size_t) i0] + (d.right[(size_t) i0 + 1] - d.right[(size_t) i0]) * fr : l;
-        L[i] += l * 0.9f;
-        if (R != L) R[i] += r * 0.9f;
-        previewPos += inc;
-    }
+        if (! sp) return;
+        const auto& d = *sp;
+        const double inc = d.sampleRate / currentSampleRate;
+        const int frames = d.frames();
+        for (int i = 0; i < n; ++i)
+        {
+            const int i0 = (int) pos;
+            if (i0 + 1 >= frames) { sp = nullptr; return; } // the reference is also held by retiredPreviews: no free here
+            const float fr = (float) (pos - i0);
+            float g = 0.9f * (float) juce::jmin (1.0, (frames - 1 - pos) / inc / fadeLen); // ends with a fade, never a cut
+            if (fadingGain != nullptr)
+            {
+                *fadingGain -= 1.0 / fadeLen;
+                if (*fadingGain <= 0) { sp = nullptr; return; }
+                g *= (float) *fadingGain;
+            }
+            const float l = d.left[(size_t) i0] + (d.left[(size_t) i0 + 1] - d.left[(size_t) i0]) * fr;
+            const float r = d.stereo() ? d.right[(size_t) i0] + (d.right[(size_t) i0 + 1] - d.right[(size_t) i0]) * fr : l;
+            L[i] += l * g;
+            if (R != L) R[i] += r * g;
+            pos += inc;
+        }
+    };
+    play (previewOld, previewOldPos, &previewOldGain);
+    play (previewPlaying, previewPos, nullptr);
 }
 
 juce::String PullupSelectaProcessor::toggleCoreLayer (int pad, int choice)

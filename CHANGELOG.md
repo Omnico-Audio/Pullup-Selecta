@@ -4,6 +4,60 @@ Each version installs as its own plugin, named with its version (for example **P
 
 Downloads: the repo's **Releases** page has a zip for each version, containing the VST3 and the standalone app.
 
+## 1.17 — Launch readiness: stability, undo, a better built-in kit, AU and Intel Macs
+
+Plugin name `Pullup Selecta 1.17` · plugin code `Ps1h` · bundle ID `com.omnicoaudio.pullupselecta.v1-17`
+
+Fixes and changes from a four-part review (code against the Selecta brief, release readiness, user experience, and the market).
+
+**Stability**
+- **Opening a project while it plays can no longer crash.** Only the audio thread touches the sounding voices now; other threads ask them to fade out.
+- **Sample memory is never freed on the audio thread.** A sample or layer that leaves a pad is kept until no voice uses it, then freed on the message thread. The event-map preview works the same way.
+- **No allocation when a sliced pad plays** (slice points are worked out in place).
+- **Saving and loading hold the pattern lock only to swap data in.** Encoding and decoding the audio, migrating old projects and rebuilding the recording analysis all happen outside it, so a save during playback no longer stalls the audio.
+- **MIDI out:** a block that missed the pattern lock no longer sends the previous block's notes again. Live pad hits are echoed only when they actually played. If 256 notes are already waiting for a note-off, a new note isn't started, so nothing hangs.
+- **Every way a sound ends now fades:** a stolen voice fades out over 5 ms in a spare slot instead of cutting off. Stop, opening a project, and the DAW's all-notes-off (CC 123) or all-sound-off (CC 120) fade the kit out. A sound's output is fixed when it starts, so changing OUT never jumps a sounding hit. The fill sweep's high-pass fades in and out over 10 ms, and the preview fades between sounds and at its end.
+- **Repeatable randomness:** probability and random fill picks depend only on the seed and the position. Two runs, starting from bar 3, or Drag MIDI all make the same choices. Round robin restarts and Random layers replay the same way each time the transport starts. Humanize drift restarts wherever playback starts.
+- **The Standalone clock counts whole samples,** so its position never drifts in a long session.
+- **The saved format is now version 3.** Projects from 1.14 and earlier open with the new settings at their defaults, and song repeats are kept to 1–32.
+
+**First run and workflow**
+- **Undo and redo** for every change to the patterns and pad settings, one step per gesture: Cmd-Z / Ctrl-Z, Shift-Cmd-Z / Ctrl-Y, or Undo and Redo on the tab row. Loading a sound isn't undone, but its settings are. Up to 100 steps; opening a project starts a fresh history.
+- **The arrow keys no longer overwrite your work by accident.** Up and down still change preset, and that can be undone. Left and right now move between bars.
+- **Copy, paste, duplicate and clear patterns, or clear a bar:** right-click a pattern letter.
+- **The window fits any screen.** It never grows taller than your display; the view scrolls instead. **Interface size** is 75–150% (UI on the tab row), remembered across versions.
+- **A better built-in kit:**
+  - The kick has more weight: a 52 Hz body and a band-passed click.
+  - The snare has two body tones (180 and 330 Hz) and a crack and tail kept to about 2–5 kHz. It was thin, hissy noise centred around 12 kHz.
+  - The clap is band-passed like a real clap, and the shaker is softer.
+  - Default pad levels are balanced like a mix: kick 95%, snare 85%, hats about 40%, shaker 30%.
+  - Projects that use the built-in sounds play the new ones; levels you saved are kept.
+  - Pads filled from a recording with Fit to role on start at an even 80% (Fit to role has already balanced them), and switching back to the synth kit brings back its balance.
+- **Easier to read:**
+  - Muted text is lighter (#807F74, 5:1 contrast, up from 3.7:1).
+  - The smallest labels are now 11 px.
+  - Anything switched on gets a faint brass panel as well as brass text, so on and off differ by more than colour.
+  - The shaker row is lavender (#C3B1E1), so it no longer looks like the clap.
+- **Tooltips on every control,** including all the knobs, the macros, the Kit bars, and the Pad, Step and Mix tabs.
+- Two preset descriptions no longer promise sounds the drums-only kit doesn't play.
+
+**Release pipeline**
+- **Audio Unit** for Logic and GarageBand, and a **universal macOS build** (Apple Silicon and Intel). The macOS zip is now `PullupSelecta-x.y-macOS.zip`.
+- **Windows:** the C++ runtime is linked statically, so the plugin loads without the Visual C++ redistributable.
+- **CI runs auval and pluginval** on every build. For now they're reported in the log rather than blocking a release.
+- **CI housekeeping:**
+  - The recording analyser's own tests now run.
+  - Jobs time out after 90 minutes.
+  - A newer push cancels older runs on other branches.
+  - `wip-*` branches don't build.
+- **Every zip now includes `INSTALL.txt`, `NOTICE.txt` and `EULA.txt`:**
+  - `INSTALL.txt`: install steps and system requirements.
+  - `NOTICE.txt`: JUCE, the VST3 SDK's MIT licence, trademarks, and a privacy note.
+  - `EULA.txt`: a draft licence agreement, to be reviewed by a lawyer before sale.
+- **Hardened runtime is on,** ready for signing and notarisation.
+- **A bug-report template** for GitHub issues.
+- **README:** a new Install section, and current status and limitations.
+
 ## 1.16 — Song mode, MIDI drag-out, 16-bar patterns, round robin and velocity layers
 
 Plugin name `Pullup Selecta 1.16` · plugin code `Ps1g` · bundle ID `com.omnicoaudio.pullupselecta.v1-16`

@@ -132,7 +132,7 @@ private:
                        const std::array<PadFlags, kPads>& pads, const SeqSettings& s);
     void push (const TriggerEvent& e);
     void updatePlayheads (int64_t tick);
-    int pickFill (int choice, double maxLength);
+    int pickFill (int choice, double maxLength, uint32_t key); // key: seed and bar, so the same position picks the same fill
     void startFill (int fillIndex, int64_t startTick, int64_t endTick);
 
     struct ActiveFill
@@ -153,7 +153,6 @@ private:
     int64_t patternStartTick = 0;
     double expectedTick = 0;
     bool wasRunning = false, lastArm = false;
-    uint32_t probState = 0x9E3779B9u;
     double curBpm = 120;
     Song song;
     bool songChanged = false;

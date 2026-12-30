@@ -1,0 +1,40 @@
+PULLUP SELECTA END USER LICENCE AGREEMENT
+DRAFT FOR LEGAL REVIEW. NOT YET IN FORCE. Omnico Audio must have this reviewed by a lawyer
+before Pullup Selecta is sold.
+
+1. Who this is between
+This agreement is between you and Omnico Audio ("we"). By installing or using Pullup Selecta
+(the "Software") you agree to it. If you don't agree, don't install or use the Software.
+
+2. Your licence
+We grant you a personal, non-exclusive, non-transferable licence to install and use the
+Software on computers you own or control, for making music, including commercial music.
+Music, patterns and kits you make with the Software are yours, and you owe us nothing for them.
+
+3. What you may not do
+You may not sell, rent, lend, sublicense or redistribute the Software; remove its notices; or
+reverse engineer, decompile or disassemble it except where the law allows this despite this
+term. The Software's source code being viewable on GitHub does not give you any licence to it.
+
+4. Ownership
+The Software is licensed, not sold. Omnico Audio keeps all rights in it. Third-party parts are
+covered by the notices in NOTICE.txt.
+
+5. No warranty
+The Software is provided "as is", without warranty of any kind, to the extent the law allows.
+Back up your projects.
+
+6. Limitation of liability
+To the extent the law allows, we are not liable for any indirect, incidental or consequential
+loss, including lost data or profits. Our total liability is limited to the amount you paid
+for the Software. Nothing here limits liability that cannot be limited by law, or your
+statutory rights as a consumer.
+
+7. Ending the licence
+This licence ends automatically if you break it. When it ends, you must uninstall the Software.
+
+8. Governing law
+[To be set by Omnico Audio's lawyer: country and courts.]
+
+9. Contact
+[Omnico Audio contact address.]

@@ -598,6 +598,99 @@ static void testLayers()
     CHECK (seen.size() == 3);
 }
 
+static void testDeterminism117()
+{
+    // Probability and random fills depend only on the seed and the position: two runs match,
+    // and starting at bar 3 makes the same choices there as playing through from bar 1
+    auto make = [] (Rig& r)
+    {
+        for (int i = 0; i < 16; ++i) { Step st; st.probability = 50; r.pats[0].rows[4].steps[i] = st; }
+        r.s.seed = 1234;
+    };
+    Rig a, b, c;
+    make (a); make (b); make (c);
+    a.run (2.0 * 4); b.run (2.0 * 4);
+    CHECK (a.times (4) == b.times (4));
+    CHECK (a.times (4).size() > 10 && a.times (4).size() < 54); // about half of 64
+    c.run (2.0 * 2, 512, 8.0);                                  // bars 3-4 only
+    std::vector<int64_t> tail;
+    const int64_t off = (int64_t) (2 * 16 * a.samples16());
+    for (auto t : a.times (4)) if (t >= off) tail.push_back (t - off);
+    CHECK (c.times (4) == tail);
+    Rig d; make (d); d.s.seed = 99; d.run (2.0 * 4);
+    CHECK (d.times (4) != a.times (4));                         // a new seed, a new performance
+}
+
+static void testFades117()
+{
+    // Voice stealing and fade-all never jump: the largest sample-to-sample step stays small
+    Sampler sm; sm.prepare (48000);
+    SampleData dc; dc.sampleRate = 48000; dc.left.assign (96000, 1.0f);
+    sm.samples[0] = makeSampleSet (dc, Vintage::Off);
+    sm.params[0] = defaultPadParams (0);
+    sm.params[0].decayMs = 4000; sm.params[0].choke = 0; sm.params[0].level = 0.1f; sm.params[0].pan = 0;
+    sm.busComp = false; sm.masterGain = 1;
+    auto maxStep = [] (const std::vector<float>& v, int from) { float m = 0; for (size_t i = (size_t) from + 1; i < v.size(); ++i) m = std::max (m, std::abs (v[i] - v[i - 1])); return m; };
+    std::vector<float> l (4800), r (4800);
+    TriggerEvent e; e.pad = 0; e.velocity = 127;
+    for (int k = 0; k < 64; ++k) { sm.trigger (e, 0); std::fill (l.begin(), l.end(), 0.f); std::fill (r.begin(), r.end(), 0.f); sm.render (l.data(), r.data(), 480); }
+    std::fill (l.begin(), l.end(), 0.f); std::fill (r.begin(), r.end(), 0.f);
+    sm.render (l.data(), r.data(), 480);                  // settled
+    const float before = l[479];
+    std::vector<float> l2 (4800), r2 (4800);
+    sm.trigger (e, 0);                                     // the 65th steals the oldest
+    sm.render (l2.data(), r2.data(), 4800);
+    std::vector<float> joined { before }; joined.insert (joined.end(), l2.begin(), l2.end());
+    CHECK (maxStep (joined, 0) < 0.03f);
+    // Fade-all: at most a small step, then silence within 10 ms
+    std::vector<float> l3 (4800), r3 (4800);
+    sm.requestFadeAll();
+    sm.render (l3.data(), r3.data(), 4800);
+    std::vector<float> j2 { l2.back() }; j2.insert (j2.end(), l3.begin(), l3.end());
+    CHECK (maxStep (j2, 0) < 0.03f);
+    CHECK (std::abs (l3[960]) < 1e-6f);
+}
+
+static void testVariationReset()
+{
+    Sampler sm; sm.prepare (48000);
+    SampleData d; d.sampleRate = 48000; d.left.assign (4800, 0.5f);
+    sm.samples[3] = makeSampleSet (d, Vintage::Off);
+    auto a = makeSampleSet (d, Vintage::Off), b = makeSampleSet (d, Vintage::Off);
+    sm.layers[3] = { a, b };
+    sm.params[3].variation = 1;
+    sm.pickSet (3, 100); sm.pickSet (3, 100);
+    sm.resetVariation (7);
+    CHECK (sm.pickSet (3, 100) == sm.samples[3]);      // round robin starts again from the pad's own sound
+    sm.params[3].variation = 3;
+    sm.resetVariation (7);
+    std::vector<const SampleSet*> run1, run2;
+    for (int i = 0; i < 12; ++i) run1.push_back (sm.pickSet (3, 100).get());
+    sm.resetVariation (7);
+    for (int i = 0; i < 12; ++i) run2.push_back (sm.pickSet (3, 100).get());
+    CHECK (run1 == run2);                               // Random replays the same way for the same seed
+}
+
+static void testBuiltInKit117()
+{
+    // The built-in snare and clap have body: their spectral centroid sits well below the old ~12.5-14 kHz hiss
+    auto centroid = [] (const SampleData& d)
+    {
+        // Zero-crossing rate as a cheap brightness proxy: centroid ~ zcr * sr / 2
+        int z = 0;
+        const int n = std::min (d.frames(), (int) (0.1 * d.sampleRate));
+        for (int i = 1; i < n; ++i) if ((d.left[(size_t) i - 1] < 0) != (d.left[(size_t) i] < 0)) ++z;
+        return (double) z / n * d.sampleRate / 2;
+    };
+    CHECK (centroid (synthesizePlaceholder ("snare")) < 6000);
+    CHECK (centroid (synthesizePlaceholder ("clap")) < 6000);
+    CHECK (centroid (synthesizePlaceholder ("snare2")) < 7000);
+    // The kit is balanced: kick and snare up front, hats and shaker well below
+    auto p = [] (int pad) { return defaultPadParams (pad).level; };
+    CHECK (p (0) > p (1) && p (1) > p (4) && p (4) > p (6));
+    CHECK (20 * std::log10 (p (0) / p (6)) >= 9.0);
+}
+
 int main()
 {
     testPresets();
@@ -609,6 +702,10 @@ int main()
     testSongMode();
     testLongPatterns();
     testLayers();
+    testDeterminism117();
+    testFades117();
+    testVariationReset();
+    testBuiltInKit117();
     testTriplets();
     testPolymeter();
     testRatchetAndProbability();

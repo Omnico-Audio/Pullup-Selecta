@@ -22,7 +22,21 @@ const std::vector<PlaceholderSound>& placeholderSounds()
 
 namespace
 {
-struct State { double p = 0, q = 0, x = 0, x2 = 0, y = 0; };
+struct State
+{
+    double p = 0, q = 0, x = 0, x2 = 0, y = 0;
+    double lp = 0, bp = 0, lp2 = 0, bp2 = 0, lp3 = 0, bp3 = 0, lp4 = 0, bp4 = 0; // state-variable filters
+};
+
+// Chamberlin state-variable band-pass (stable well below SR/6): returns the band-passed sample
+double bandPass (double& lp, double& bp, double x, double fc, double q)
+{
+    const double f = 2 * std::sin (3.141592653589793 * fc / 44100.0);
+    const double hpv = x - lp - bp / q;
+    bp += f * hpv;
+    lp += f * bp;
+    return bp;
+}
 
 struct Noise
 {
@@ -79,17 +93,35 @@ SampleData synthesizePlaceholder (const std::string& key)
         return y * std::exp (-t * dk);
     };
 
-    if (key == "kick") return make (0.6, [&] (double t, State& s) { s.p += TAU * (48 + 102 * std::exp (-t * 28)) / SR; return std::tanh (1.6 * (std::sin (s.p) * std::exp (-t * 6) + nz() * std::exp (-t * 400) * 0.25)); });
-    if (key == "snare") return make (0.35, [&] (double t, State& s) { return std::sin (TAU * 185 * t) * std::exp (-t * 22) * 0.55 + hp (s, nz()) * std::exp (-t * 14) * 0.5; });
+    // Kick: a 52 Hz body with a fast pitch drop, a short band-passed click and warm saturation (1.17: more weight)
+    if (key == "kick") return make (0.7, [&] (double t, State& s) {
+        s.p += TAU * (52 + 118 * std::exp (-t * 34) + 40 * std::exp (-t * 220)) / SR;
+        const double body = std::sin (s.p) * (std::exp (-t * 5.2) * 0.85 + std::exp (-t * 30) * 0.15);
+        const double click = bandPass (s.lp, s.bp, nz(), 3200, 0.8) * std::exp (-t * 600) * 0.9;
+        return std::tanh (2.1 * (body + click)) * std::min (1.0, t / 0.0008); });
+    // Snare: two body modes (180 and 330 Hz), a band-passed crack and a noise tail around 2-7 kHz (1.17: no longer thin and hissy)
+    if (key == "snare") return make (0.38, [&] (double t, State& s) {
+        s.p += TAU * (180 + 25 * std::exp (-t * 60)) / SR;
+        const double body = std::sin (s.p) * std::exp (-t * 26) * 0.6 + std::sin (TAU * 330 * t) * std::exp (-t * 38) * 0.32;
+        const double n = nz();
+        // Two band-passes in a row (12 dB per octave each side) keep the noise around 2-5 kHz instead of hiss
+        const double tail = bandPass (s.lp3, s.bp3, bandPass (s.lp, s.bp, n, 3300, 1.1), 3300, 1.1) * std::exp (-t * 15) * 1.6;
+        const double crack = bandPass (s.lp4, s.bp4, bandPass (s.lp2, s.bp2, n, 1800, 1.3), 1800, 1.3) * std::exp (-t * 140) * 1.4;
+        return std::tanh (1.4 * (body + tail + crack)) * std::min (1.0, t / 0.0005); });
     if (key == "rim") return make (0.08, [&] (double t, State&) { return (std::sin (TAU * 1700 * t) + 0.6 * std::sin (TAU * 820 * t)) * std::exp (-t * 90); });
-    if (key == "clap") return make (0.4, [&] (double t, State& s) {
+    // Clap: three quick hand bursts and a short room tail, band-passed around 1.1-2.6 kHz like a real clap (1.17)
+    if (key == "clap") return make (0.42, [&] (double t, State& s) {
         double e = 0;
-        for (double k : { 0.0, 0.011, 0.022 }) if (t >= k) e += std::exp (-(t - k) * 180);
-        if (t >= 0.03) e += 0.6 * std::exp (-(t - 0.03) * 18);
-        return hp (s, nz()) * e; });
+        for (double k : { 0.0, 0.009, 0.019 }) if (t >= k) e += std::exp (-(t - k) * 220);
+        if (t >= 0.028) e += 0.7 * std::exp (-(t - 0.028) * 16);
+        const double n = nz();
+        const double x = bandPass (s.lp3, s.bp3, bandPass (s.lp, s.bp, n, 1350, 1.2), 1350, 1.2) * 1.3
+                       + bandPass (s.lp4, s.bp4, bandPass (s.lp2, s.bp2, n, 2500, 1.5), 2500, 1.5) * 0.7;
+        return std::tanh (1.3 * x * e); });
     if (key == "ch") return make (0.12, [&] (double t, State& s) { return hat (t, s, 55); });
     if (key == "oh") return make (0.6, [&] (double t, State& s) { return hat (t, s, 6.5); });
-    if (key == "shaker") return make (0.15, [&] (double t, State& s) { return hp (s, nz()) * (t < 0.015 ? t / 0.015 : std::exp (-(t - 0.015) * 30)); });
+    // Shaker: band-passed around 6.5 kHz with a soft swell (1.17: less harsh)
+    if (key == "shaker") return make (0.15, [&] (double t, State& s) { return bandPass (s.lp, s.bp, nz(), 6500, 0.9) * (t < 0.015 ? t / 0.015 : std::exp (-(t - 0.015) * 30)); });
     if (key == "perc1") return make (0.15, [&] (double t, State&) { return std::sin (TAU * 880 * t) * std::exp (-t * 45) + 0.3 * std::sin (TAU * 1320 * t) * std::exp (-t * 60); });
     if (key == "tomhi") return make (0.6, [&] (double t, State& s) { s.p += TAU * (165 + 70 * std::exp (-t * 18)) / SR; return std::sin (s.p) * std::exp (-t * 7) + hp (s, nz()) * std::exp (-t * 120) * 0.15; });
     if (key == "tomlo") return make (0.8, [&] (double t, State& s) { s.p += TAU * (95 + 50 * std::exp (-t * 15)) / SR; return std::sin (s.p) * std::exp (-t * 5.5) + hp (s, nz()) * std::exp (-t * 120) * 0.12; });
@@ -133,7 +165,11 @@ SampleData synthesizePlaceholder (const std::string& key)
         return std::tanh (1.5 * s.y) * std::min (1.0, t / 0.003) * std::exp (-t * 4); });
     if (key == "sub") return make (1.0, [&] (double t, State&) { return std::sin (TAU * 55 * t) * std::min (1.0, t / 0.005) * std::exp (-t * 2.5); });
     if (key == "kick2") return make (0.35, [&] (double t, State& s) { s.p += TAU * (55 + 95 * std::exp (-t * 38)) / SR; return std::tanh (3 * std::sin (s.p) * std::exp (-t * 11)); });
-    if (key == "snare2") return make (0.22, [&] (double t, State& s) { return std::sin (TAU * 230 * t) * std::exp (-t * 35) * 0.3 + hp (s, nz()) * std::exp (-t * 24) * 0.7; });
+    // Snare 2: a tighter, brighter garage snare (1.17)
+    if (key == "snare2") return make (0.24, [&] (double t, State& s) {
+        const double body = std::sin (TAU * 235 * t) * std::exp (-t * 40) * 0.45 + std::sin (TAU * 410 * t) * std::exp (-t * 55) * 0.2;
+        const double tail = bandPass (s.lp3, s.bp3, bandPass (s.lp, s.bp, nz(), 3600, 1.0), 3600, 1.0) * std::exp (-t * 24) * 1.5;
+        return std::tanh (1.5 * (body + tail)) * std::min (1.0, t / 0.0005); });
     if (key == "perc2") return make (0.4, [&] (double t, State& s) { s.p += TAU * (220 + 60 * std::exp (-t * 40)) / SR; return std::sin (s.p) * std::exp (-t * 12); });
     if (key == "riser") return make (2.0, [&] (double t, State& s) {
         const double fc = 200 * std::pow (40, t / 2);
@@ -157,6 +193,10 @@ PadParams defaultPadParams (int pad)
         default: p.decayMs = 600.0f; break;
     }
     p.choke = (pad == 4 || pad == 5) ? 1 : 0;
+    // Balanced so the built-in kit sits like a mix: kick and snare up front, hats and shakers well below (1.17)
+    static constexpr float level[kPads] { 0.95f, 0.85f, 0.55f, 0.75f, 0.42f, 0.40f, 0.30f, 0.50f,
+                                          0.90f, 0.80f, 0.62f, 0.66f, 0.55f, 0.45f, 0.36f, 0.40f };
+    p.level = level[pad];
     return p;
 }
 } // namespace ps

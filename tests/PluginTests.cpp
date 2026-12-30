@@ -1,8 +1,11 @@
 // Processor-level tests: render audio, load a sample file, and round-trip the saved state.
 #include "../Source/plugin/PluginProcessor.h"
+#include "../Source/plugin/PluginEditor.h"
 #include "../Source/engine/PatternTools.h"
 #include "chopper/SyntheticScene.h"
 #include <cstdio>
+#include <thread>
+#include <atomic>
 
 static int failures = 0, checks = 0;
 #define CHECK(cond) do { ++checks; if (! (cond)) { ++failures; std::printf ("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond); } } while (0)
@@ -319,8 +322,10 @@ int main()
                 for (int i = 24000; i < 48000; ++i) { cl += both.getSample (0, i) * lo.getSample (0, i); ch += both.getSample (0, i) * hi.getSample (0, i); }
                 CHECK (std::abs (cl) * 20 < std::abs (ch));
             }
+            CHECK (std::abs (c.sampler.params[6].level - 0.8f) < 1e-6f || ! c.padFromCore[6]); // recorded pads start level (Fit to role balanced them)
             c.useSynthKit();
             CHECK (std::none_of (c.padFromCore.begin(), c.padFromCore.end(), [] (bool b) { return b; }));
+            CHECK (std::abs (c.sampler.params[6].level - ps::defaultPadParams (6).level) < 1e-6f);   // and the built-in kit's balance comes back
             c.buildKitFromCore (0);
 
             // A normal sample on a pad is no longer a core pad
@@ -515,6 +520,126 @@ int main()
         r.clearLayers (2);
         CHECK (r.layerCount (2) == 0 && r.sampler.params[2].variation == 0);
         tmp.deleteFile();
+    }
+    // 1.17: a missed pattern lock never re-sends the previous block's MIDI notes
+    {
+        PullupSelectaProcessor q;
+        q.prepareToPlay (48000, 512);
+        q.internalPlaying = true;
+        juce::AudioBuffer<float> b (2, 512);
+        int onsFirst = 0;
+        for (int blk = 0; blk < 40 && onsFirst == 0; ++blk)
+        {
+            juce::MidiBuffer m; q.processBlock (b, m);
+            for (const auto meta : m) if (meta.getMessage().isNoteOn()) ++onsFirst;
+        }
+        CHECK (onsFirst > 0);
+        std::atomic<bool> held { false }, release { false };
+        std::thread holder ([&] { const juce::ScopedLock sl (q.modelLock); held = true; while (! release) std::this_thread::yield(); });
+        while (! held) std::this_thread::yield();
+        juce::MidiBuffer m2; q.processBlock (b, m2);
+        int onsLocked = 0;
+        for (const auto meta : m2) if (meta.getMessage().isNoteOn()) ++onsLocked;
+        release = true; holder.join();
+        CHECK (onsLocked == 0);
+    }
+    // 1.17: a project saved by 1.14 (format 2, none of the new fields) opens with the new settings at their defaults
+    {
+        PullupSelectaProcessor q;
+        juce::MemoryBlock st; q.getStateInformation (st);
+        auto root = juce::ValueTree::readFromData (st.getData(), st.getSize());
+        root.setProperty ("version", 2, nullptr);
+        for (auto prop : { "corePunch", "coreSub", "coreKey", "coreLayers" }) root.removeProperty (prop, nullptr);
+        root.removeChild (root.getChildWithName ("Song"), nullptr);
+        auto pads = root.getChildWithName ("Pads");
+        for (auto pad : pads)
+        {
+            for (auto prop : { "out", "var", "cvars" }) pad.removeProperty (prop, nullptr);
+            for (int c = pad.getNumChildren() - 1; c >= 0; --c) if (pad.getChild (c).hasType ("Layer")) pad.removeChild (c, nullptr);
+        }
+        juce::MemoryOutputStream mo; root.writeToStream (mo);
+        PullupSelectaProcessor r;
+        r.edit ([&] { r.sampler.params[0].out = 5; r.sampler.params[0].variation = 2; });
+        r.setStateInformation (mo.getData(), (int) mo.getDataSize());
+        CHECK (r.sampler.params[0].out == 0 && r.sampler.params[0].variation == 0);
+        CHECK (r.song.count == 0 && ! r.song.on);
+        CHECK (std::abs (r.corePunch - 0.5f) < 1e-6f && std::abs (r.coreSub - 0.4f) < 1e-6f && r.coreKey == -1);
+        CHECK (r.layerCount (0) == 0);
+        juce::MemoryBlock st3; r.getStateInformation (st3);
+        CHECK ((int) juce::ValueTree::readFromData (st3.getData(), st3.getSize()).getProperty ("version") == 3);
+    }
+    // 1.17: replaced samples are freed on the message thread, never by the audio thread
+    {
+        PullupSelectaProcessor q;
+        q.prepareToPlay (48000, 512);
+        std::weak_ptr<const ps::SampleSet> old;
+        q.edit ([&] { old = q.sampler.samples[0]; });
+        juce::AudioBuffer<float> b (2, 512);
+        { juce::MidiBuffer m; m.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 100), 0); q.processBlock (b, m); } // a voice holds it
+        q.restorePlaceholder (0);                // swap a new kick in
+        q.edit ([&] { q.sampler.samples[0] = ps::makeSampleSet (ps::synthesizePlaceholder ("kick"), ps::Vintage::Off, "kick"); });
+        CHECK (! old.expired());                 // kept alive off the audio thread
+        for (int blk = 0; blk < 400; ++blk) { juce::MidiBuffer m; q.processBlock (b, m); } // the voice finishes
+        CHECK (! old.expired());                 // still not freed by the audio thread
+        q.retireReplaced(); q.collectRetired();  // the message thread frees it
+        CHECK (old.expired());
+    }
+    // 1.17: CC 123 (all notes off) fades the kit out
+    {
+        PullupSelectaProcessor q;
+        q.prepareToPlay (48000, 512);
+        juce::AudioBuffer<float> b (2, 512);
+        { juce::MidiBuffer m; m.addEvent (juce::MidiMessage::noteOn (1, 43, (juce::uint8) 120), 0); q.processBlock (b, m); }
+        { juce::MidiBuffer m; m.addEvent (juce::MidiMessage::allNotesOff (1), 0); q.processBlock (b, m); }
+        juce::MidiBuffer m; q.processBlock (b, m);
+        CHECK (b.getMagnitude (0, 0, 512) < 1e-6f);
+    }
+    // 1.17: undo and redo
+    {
+        PullupSelectaProcessor q;
+        const int slot = q.sequencer.currentSlot();
+        const auto before = q.patterns[(size_t) slot].rows[0].steps.size();
+        q.edit ([&] { q.patterns[(size_t) slot].rows[0].steps[3] = ps::Step {}; q.patterns[(size_t) slot].rows[0].steps[5] = ps::Step {}; });
+        q.captureUndo();
+        q.edit ([&] { q.sampler.params[1].tune = 5.f; q.sampler.params[1].name = "My snare"; });
+        q.captureUndo();
+        CHECK (q.canUndo());
+        q.undo();                                                    // the tune change goes
+        CHECK (std::abs (q.sampler.params[1].tune) < 1e-6f && q.sampler.params[1].name == "My snare"); // the name stays with the sound
+        CHECK (q.patterns[(size_t) slot].rows[0].steps.count (3) == 1);
+        q.undo();                                                    // the steps go
+        CHECK (q.patterns[(size_t) slot].rows[0].steps.size() == before && q.patterns[(size_t) slot].rows[0].steps.count (5) == 0);
+        CHECK (q.canRedo());
+        q.redo();
+        CHECK (q.patterns[(size_t) slot].rows[0].steps.count (5) == 1);
+        q.redo();
+        CHECK (std::abs (q.sampler.params[1].tune - 5.f) < 1e-6f);
+        CHECK (! q.canRedo());
+        q.edit ([&] { q.sampler.params[2].pan = 0.3f; });
+        q.captureUndo();
+        q.undo();
+        q.edit ([&] { q.sampler.params[3].pan = 0.4f; });            // a new change clears the redo list
+        q.captureUndo();
+        CHECK (! q.canRedo());
+        CHECK (q.redo().contains ("Nothing"));
+    }
+    // 1.17: the window scales the view and never grows past the screen
+    {
+        PullupSelectaProcessor q;
+        std::unique_ptr<juce::AudioProcessorEditor> ed (q.createEditor());
+        auto* w = dynamic_cast<PullupSelectaWindow*> (ed.get());
+        CHECK (w != nullptr);
+        if (w != nullptr)
+        {
+            w->setUiScale (1.0f);
+            CHECK (w->getWidth() == 1240);
+            w->main().showKit();                                       // the tallest view
+            CHECK (w->getHeight() <= 1400);
+            w->setUiScale (0.75f);
+            CHECK (std::abs (w->getWidth() - 930) <= 2);
+            CHECK (w->getHeight() <= juce::roundToInt (w->main().getHeight() * 0.75f) + 1);
+            w->setUiScale (1.0f);                                      // leave the saved size as it was
+        }
     }
     std::printf ("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

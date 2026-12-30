@@ -44,7 +44,8 @@ int main (int argc, char** argv)
     juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi;
     for (int i = 0; i < 150; ++i) p.processBlock (buf, midi); // ~1.6 s in, playhead mid-bar
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
-    auto* e = dynamic_cast<PullupSelectaEditor*> (ed.get());
+    auto* w = dynamic_cast<PullupSelectaWindow*> (ed.get());
+    auto* e = &w->main();
     if (mode == "step") e->selectStep (4, 6);
     if (mode == "core") { e->selectPad (2, false); e->showKit(); }
     if (mode == "kit") e->showKit();
@@ -61,7 +62,8 @@ int main (int argc, char** argv)
         return 0;
     }
     for (int i = 0; i < 3; ++i) e->tick(); // let the timer set slot states
-    auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+    // The whole view, even the part a small screen would scroll to
+    auto img = e->createComponentSnapshot (e->getLocalBounds(), true, 1.0f);
     juce::File out (argv[1]); out.deleteFile();
     juce::FileOutputStream os (out); juce::PNGImageFormat png; png.writeImageToStream (img, os);
     return 0;

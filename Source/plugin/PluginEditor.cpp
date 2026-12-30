@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <map>
 #include "BinaryData.h"
 #include "../engine/PatternTools.h"
 
@@ -95,11 +96,17 @@ void SelectaLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int 
 
 void SelectaLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool, bool)
 {
-    // Text-only controls; a pattern letter that is on gets a brass block behind it.
+    // Text-only controls; a pattern letter that is on gets a brass block behind it, and any other control
+    // that is on gets a faint brass panel, so on and off differ by more than colour.
     if ((bool) b.getProperties()["hex"] && b.getToggleState())
     {
         g.setColour (Col::gold);
         g.fillRect (b.getLocalBounds().toFloat().reduced (2.f, 4.f));
+    }
+    else if (b.getToggleState())
+    {
+        g.setColour (Col::gold.withAlpha (0.16f));
+        g.fillRect (b.getLocalBounds().toFloat().reduced (1.f, 3.f));
     }
 }
 
@@ -125,6 +132,11 @@ juce::Font SelectaLookAndFeel::getTextButtonFont (juce::TextButton& b, int h)
 void SelectaLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b, bool over, bool)
 {
     const bool on = b.getToggleState();
+    if (on)
+    {
+        g.setColour (Col::gold.withAlpha (0.16f));
+        g.fillRect (b.getLocalBounds().toFloat().reduced (1.f, 3.f));
+    }
     g.setColour (on ? Col::gold : (over ? Col::ink : Col::mute));
     g.setFont (juce::FontOptions (Col::mono(), 12.5f, juce::Font::plain));
     g.drawFittedText ("[" + b.getButtonText() + "]", b.getLocalBounds(), juce::Justification::centred, 1);
@@ -402,7 +414,7 @@ void GridView::paintStatic (juce::Graphics& g)
     // Step numbers (row 1's resolution); beat starts brighter
     {
         const int rt = resTicks (P.rows[0].res), per = kTicksBar / rt;
-        g.setFont (juce::FontOptions (Col::mono(), 10.f, juce::Font::plain));
+        g.setFont (juce::FontOptions (Col::mono(), 11.f, juce::Font::plain));
         for (int k = 0; k < per; ++k)
         {
             const bool beat = (k * rt) % kPPQ == 0;
@@ -410,7 +422,7 @@ void GridView::paintStatic (juce::Graphics& g)
             g.drawText (juce::String (ed.page * per + k + 1), juce::Rectangle<float> (stepX (0, k, per) - 14, 4, 28, 16), juce::Justification::centred);
         }
     }
-    g.setFont (juce::FontOptions (Col::mono(), 10.5f, juce::Font::plain));
+    g.setFont (juce::FontOptions (Col::mono(), 11.f, juce::Font::plain));
     g.setColour (Col::mute);
     g.drawText ("BANK A " + dot1 + " PADS 1-8", 12, 4, 220, 16, juce::Justification::centredLeft);
     if (ed.bankBOpen)
@@ -483,7 +495,7 @@ void GridView::paintStatic (juce::Graphics& g)
             if (st.ratchet > 1)
             {
                 g.setColour (colour.withAlpha (alpha));
-                g.setFont (juce::FontOptions (Col::mono(), 9.5f, juce::Font::plain));
+                g.setFont (juce::FontOptions (Col::mono(), 10.5f, juce::Font::plain));
                 g.drawText ("x" + juce::String (st.ratchet), juce::Rectangle<float> (x - 12, cy + d * 0.5f + 1, 24, 11), juce::Justification::centred);
             }
             if (r == ed.selPad && idx == ed.selStep)
@@ -583,7 +595,7 @@ void WaveView::paint (juce::Graphics& g)
     if (p.sliceOn)
     {
         const auto pts = slicePoints (p, *set);
-        g.setFont (juce::FontOptions (10.f));
+        g.setFont (juce::FontOptions (Col::mono(), 11.f, juce::Font::plain));
         for (size_t i = 0; i < pts.size(); ++i)
         {
             const float x = (float) pts[i] * W;
@@ -611,12 +623,47 @@ PullupSelectaEditor::PullupSelectaEditor (PullupSelectaProcessor& p) : AudioProc
 
     proc.onStateRestored = [this] { rebuildPresetMenu(); autoBankB(); refreshAll(); };
 
-    setResizable (true, true);
     setWantsKeyboardFocus (true);
-    setResizeLimits (1180, 600, 2000, 1400);
-    setSize (1240, desiredHeight());
+    setSize (1240, desiredHeight()); // the window around this view scales it and scrolls when it's taller than the screen
     setBottomTab (0);
     autoBankB();
+    // Every control says what it does (1.17: the ones that were missing a tooltip)
+    playB.setTooltip ("Play or stop the Standalone's own clock (Space)");
+    bpm.setTooltip ("Tempo of the Standalone's clock. Drag up or down, double-click to type.");
+    grooveAmt.setTooltip ("How strongly the groove template is applied (100% = as recorded on the original machine)");
+    humanize.setTooltip ("Slow, correlated timing and velocity drift, like a player (50% = research defaults). Re-roll changes the performance, not the amount.");
+    skip.setTooltip ("Morphs a 4x4 kick toward 2-step by dropping kicks: 4x4, drop beat 4, skipping, 2-step");
+    master.setTooltip ("Output level of the whole plugin");
+    lengthBox.setTooltip ("Pattern length in steps (up to 256 = 16 bars). Growing a pattern repeats the beat into the new bars.");
+    grooveBox.setTooltip ("Groove template: the swing and timing feel of a classic machine (MPC60, SP-1200 and more). Swing is capped by tempo.");
+    compT.setTooltip ("Gentle compressor on the whole kit (Main output only)");
+    songClearB.setTooltip ("Remove every part from the song");
+    filterBox.setTooltip ("Filter type for this pad: low-pass, high-pass or band-pass");
+    vintageBox.setTooltip ("Character: the sound of a classic sampler (MPC60, S950) or clean");
+    modeBox.setTooltip ("How the pad plays its sample");
+    slicesBox.setTooltip ("How many equal slices the sample is cut into in slice mode (Auto finds the hits)");
+    condBox.setTooltip ("When the selected step plays: always, every A of B loops, only in fills, never in fills, first loop only, or not first");
+    sliceSelBox.setTooltip ("Which slice the selected step plays (In order = one after another)");
+    chokeBox.setTooltip ("Choke group: a hit cuts every other sound in the same group with a short fade (closed hat cuts open hat)");
+    familyBox.setTooltip ("Sound family, used by Mutate and the presets to know what this pad is");
+    reverseT.setTooltip ("Play the sample backwards");
+    sliceT.setTooltip ("Cut the sample into slices; each step plays the next slice, or the one it picks");
+    accentT.setTooltip ("Accent the selected step: louder by the pad's accent boost");
+    grooveT.setTooltip ("Whether this pad follows the groove template (off = stays on the grid)");
+    loadB.setTooltip ("Load a sample onto this pad (WAV, AIFF, FLAC, MP3, OGG, up to 30 s)");
+    resetB.setTooltip ("Put the built-in sound back on this pad");
+    clearLocksB.setTooltip ("Remove every parameter lock from the selected step");
+    deleteB.setTooltip ("Delete the selected step");
+    coreFillAllB.setTooltip ("Fill all 16 pads from the recording");
+    coreFillAB.setTooltip ("Fill pads 1-8 from the recording");
+    coreFillBB.setTooltip ("Fill pads 9-16 from the recording");
+    kitBankAB.setTooltip ("Show pads 1-8 below");
+    kitBankBB.setTooltip ("Show pads 9-16 below");
+    for (int i = 0; i < 3; ++i)
+        tabs[(size_t) i].setTooltip (i == 0 ? "The pad's sound: tune, start and end, envelope, filter, drive"
+                                     : i == 1 ? "The selected step: velocity, probability, ratchet, pitch, gate, nudge, condition"
+                                              : "The pad in the mix: level, pan, accent, choke, groove, layers");
+    scaleB.setButtonText ("UI " + juce::String (juce::roundToInt (uiScaleShown * 100)) + "%" + juce::String::fromUTF8 (" \xe2\x96\xbe"));
     refreshAll();
     startTimerHz (30);
 }
@@ -749,6 +796,14 @@ void PullupSelectaEditor::buildTopBar()
         macrosTabB.onClick = [this] { setBottomTab (0); };
         kitTabB.onClick = [this] { setBottomTab (1); };
         songTabB.onClick = [this] { setBottomTab (2); };
+        undoB.setTooltip ("Undo the last change to the patterns or pad settings (Cmd-Z / Ctrl-Z). Loading a sound isn't undone, but its settings are.");
+        redoB.setTooltip ("Redo what you undid (Shift-Cmd-Z / Ctrl-Y)");
+        undoB.onClick = [this] { doUndo(); };
+        redoB.onClick = [this] { doRedo(); };
+        scaleB.getProperties().set ("bare", true);
+        scaleB.setTooltip ("Interface size. The window scrolls when it's taller than your screen.");
+        scaleB.onClick = [this] { showScaleMenu(); };
+        for (auto* b : { &undoB, &redoB, &scaleB }) addAndMakeVisible (b);
         songTabB.setTooltip ("Chain patterns into a song, and drag the pattern or song out as MIDI");
         addAndMakeVisible (songTabB);
         songT.setTooltip ("Play the chain below instead of one pattern. In a DAW the song follows the DAW's position, so it always plays the right part.");
@@ -874,6 +929,11 @@ void PullupSelectaEditor::buildTopBar()
                 auto b = std::make_unique<ParamBar> (l, r, rs, std::move (f), bi);
                 b->get = [this, padOf, gf] { return gf (proc.sampler.params[padOf()]); };
                 b->set = [this, padOf, sf] (double v) { proc.edit ([&] { sf (proc.sampler.params[padOf()], v); }); };
+                static const char* tips[] { "Pitch in semitones (a DAW parameter too). Drag, Shift for fine, double-click to reset.",
+                                            "How long the hit rings, in ms (a DAW parameter too). Drag, Shift for fine, double-click to reset.",
+                                            "Volume of the pad (a DAW parameter too). Drag, Shift for fine, double-click to reset.",
+                                            "Left to right (a DAW parameter too). Drag, Shift for fine, double-click to reset." };
+                b->setTooltip (tips[juce::jlimit (0, 3, k)]);
                 addChildComponent (*b);
                 row.bars[(size_t) k] = std::move (b);
             };
@@ -1247,8 +1307,20 @@ bool PullupSelectaEditor::keyPressed (const juce::KeyPress& k)
 {
     // Up and down step through the factory presets, wherever you last clicked in the window.
     // Same keys as Nodal Selecta: Space plays and stops, the arrow keys change preset
-    if (k == juce::KeyPress::upKey || k == juce::KeyPress::leftKey)    { stepPreset (-1); return true; }
-    if (k == juce::KeyPress::downKey || k == juce::KeyPress::rightKey) { stepPreset (+1); return true; }
+    // Undo / redo: Cmd-Z and Shift-Cmd-Z on a Mac, Ctrl-Z and Ctrl-Y (or Shift-Ctrl-Z) on Windows
+    const auto mods = k.getModifiers();
+    if (mods.isCommandDown() && (k.getKeyCode() == 'Z' || k.getKeyCode() == 'z')) { if (mods.isShiftDown()) doRedo(); else doUndo(); return true; }
+    if (mods.isCommandDown() && (k.getKeyCode() == 'Y' || k.getKeyCode() == 'y')) { doRedo(); return true; }
+    // Up and down change preset (as in Nodal Selecta); a loaded preset can be undone. Left and right move between bars.
+    if (k == juce::KeyPress::upKey)   { stepPreset (-1); return true; }
+    if (k == juce::KeyPress::downKey) { stepPreset (+1); return true; }
+    if (k == juce::KeyPress::leftKey || k == juce::KeyPress::rightKey)
+    {
+        const int nBars = juce::jmax (1, (proc.patterns[(size_t) proc.sequencer.currentSlot()].length16 + 15) / 16);
+        const int np = juce::jlimit (0, nBars - 1, page + (k == juce::KeyPress::rightKey ? 1 : -1));
+        if (np != page) { page = np; if (proc.sequencer.running.load()) followT.setToggleState (false, juce::dontSendNotification); grid.repaint(); refreshAll(); }
+        return true;
+    }
     if (k == juce::KeyPress::spaceKey && proc.isStandalone()) { playB.triggerClick(); return true; } // in a DAW, Space goes to the DAW
     return false;
 }
@@ -1258,6 +1330,9 @@ void PullupSelectaEditor::mouseDown (const juce::MouseEvent& e)
     if (proc.isStandalone() || e.eventComponent == this) grabKeyboardFocus();
     if (e.mods.isPopupMenu() && (e.eventComponent == &presetBox || presetBox.isParentOf (e.eventComponent)))
         showPresetContextMenu();
+    if (e.mods.isPopupMenu())
+        for (int i = 0; i < kSlots; ++i)
+            if (e.eventComponent == &slots[(size_t) i]) { showSlotMenu (i); return; }
     // Kit tab: click a pad's name to select it and hear it
     if (bottomTab == 1 && e.eventComponent == this && kitRowsArea.contains (e.getPosition()) && e.x < kitRowsArea.getX() + 170)
     {
@@ -1271,7 +1346,7 @@ void PullupSelectaEditor::setBankBOpen (bool open)
     if (open == bankBOpen) return;
     bankBOpen = open;
     grid.refreshControls();
-    setSize (getWidth(), juce::jlimit (600, 1400, desiredHeight()));
+    setSize (getWidth(), desiredHeight());
     resized();
     repaint();
 }
@@ -1313,6 +1388,30 @@ PullupSelectaEditor::Knob* PullupSelectaEditor::addKnob (std::vector<std::unique
     k->l.setJustificationType (juce::Justification::centred);
     k->l.setColour (juce::Label::textColourId, Col::mute);
     k->l.setFont (juce::FontOptions (12.f));
+    {
+        // Every knob says what it does
+        static const std::map<juce::String, juce::String> tips {
+            { "Tune", "Pitch of the pad in semitones. With a step selected, locks it for that step only." },
+            { "Start", "Where the sample starts playing (0 = the beginning). Lockable per step." },
+            { "End", "Where the sample stops playing (1 = the end); the hit fades out before it." },
+            { "Attack", "Fade-in time in ms: 0 for a sharp hit, more to soften the front." },
+            { "Decay", "How long the hit rings, in ms (cut short by the sample's end). Lockable per step." },
+            { "Cutoff", "Filter frequency in Hz. Lockable per step." },
+            { "Resonance", "Filter emphasis around the cutoff. Lockable per step." },
+            { "Drive", "Saturation: warmer and louder as it goes up. Lockable per step." },
+            { "Velocity", "How hard the selected step hits (1-127); also drawn as the hit's size." },
+            { "Probability", "Chance the selected step plays each time round (100% = always). Seeded, so a loop repeats the same way." },
+            { "Ratchet", "Repeats within the selected step (1 = a single hit)." },
+            { "Pitch", "Semitones added to the pad's tune for the selected step." },
+            { "Gate", "Length of the selected step, as % of a step, when the pad is gated." },
+            { "Nudge ms", "Moves the selected step earlier (-) or later (+) by up to 30 ms." },
+            { "Level", "Volume of the pad (also a DAW parameter: Pad n Level)." },
+            { "Pan", "Left to right placement of the pad (also a DAW parameter: Pad n Pan)." },
+            { "Accent boost", "How much louder accented steps play on this pad." },
+            { "Row loop", "Loops this row after this many steps (0 = follows the pattern), for polymeters." },
+        };
+        if (auto it = tips.find (name); it != tips.end()) { k->s.setTooltip (it->second); k->l.setTooltip (it->second); }
+    }
     addChildComponent (k->s);
     addChildComponent (k->l);
     group.push_back (std::move (k));
@@ -1630,7 +1729,7 @@ void PullupSelectaEditor::selectStep (int pad, int idx)
     selPad = pad;
     selStep = idx;
     soundOpen = true; // editing a step needs the drawer
-    setSize (getWidth(), juce::jlimit (600, 1400, desiredHeight()));
+    setSize (getWidth(), desiredHeight());
     setTab (1);
     grid.repaint();
 }
@@ -1811,6 +1910,7 @@ void PullupSelectaEditor::loadFiles (int startPad, const juce::Array<juce::File>
 
 void PullupSelectaEditor::timerCallback()
 {
+    redoB.setEnabled (proc.canRedo());
     if (bottomTab == 2 && proc.sequencer.songEntry.load() != lastSongEntry) refreshSong();
     const bool host = proc.hostIsPlaying.load();
     const bool playing = host || proc.internalPlaying.load();
@@ -1926,7 +2026,7 @@ void PullupSelectaEditor::paint (juce::Graphics& g)
         g.setColour (Col::mute);
         g.drawText (U8 ("\xc2\xb7 WAV, AIFF, FLAC, MP3 or OGG up to about 30 minutes, or use Load recording"), dropArea.reduced (14, 0).withTrimmedLeft (210), juce::Justification::centredLeft, true);
         // Pad rows: colour, name; the column guide above them; the key below
-        g.setFont (juce::FontOptions (Col::mono(), 10.5f, juce::Font::plain));
+        g.setFont (juce::FontOptions (Col::mono(), 11.f, juce::Font::plain));
         g.setColour (Col::mute);
         g.drawText (juce::String ("PADS ") + (kitBank == 0 ? "1-8" : "9-16") + dot1 + "CHOICES FROM THE RECORDING" + dot1 + "TYPE",
                     kitRowsArea.getX(), kitRowsArea.getY() - 22, 600, 18, juce::Justification::centredLeft);
@@ -2071,6 +2171,9 @@ void PullupSelectaEditor::resized()
     // Macros and Kit tabs, as in Nodal Selecta
     bottomTabArea = { 16, y + 6, W - 32, 28 };
     macrosTabB.setBounds (16, y + 6, 86, 28);
+    scaleB.setBounds (W - 16 - 104, y + 6, 104, 28);
+    redoB.setBounds (scaleB.getX() - 4 - 64, y + 6, 64, 28);
+    undoB.setBounds (redoB.getX() - 4 - 64, y + 6, 64, 28);
     kitTabB.setBounds (106, y + 6, 56, 28);
     songTabB.setBounds (166, y + 6, 66, 28);
     const int py = y + 6 + 28 + 14;
@@ -2105,7 +2208,7 @@ void PullupSelectaEditor::setBottomTab (int t)
         for (auto& b : row.bars) b->setVisible (t == 1);
     }
     refreshKitRows();
-    setSize (getWidth(), juce::jlimit (600, 1400, desiredHeight()));
+    setSize (getWidth(), desiredHeight());
     resized();
     repaint();
 }
@@ -2161,7 +2264,7 @@ void PullupSelectaEditor::setSoundOpen (bool open)
 {
     if (open == soundOpen) return;
     soundOpen = open;
-    setSize (getWidth(), juce::jlimit (600, 1400, desiredHeight()));
+    setSize (getWidth(), desiredHeight());
     setTab (tab);
     resized();
     repaint();
@@ -2366,7 +2469,7 @@ void CoreMapView::paint (juce::Graphics& g)
         if (i == selected) { g.setColour (Col::ink); g.drawRect (juce::Rectangle<float> (x0, a.getY() + 1, x1 - x0, a.getHeight() - 2), 1.5f); }
     }
     // Which pads use which sounds
-    g.setFont (juce::FontOptions (Col::mono(), 10.f, juce::Font::plain));
+    g.setFont (juce::FontOptions (Col::mono(), 11.f, juce::Font::plain));
     for (int p = 0; p < kPads; ++p)
     {
         if (! proc.padFromCore[(size_t) p] || (size_t) p >= r.kit.size()) continue;
@@ -2563,7 +2666,7 @@ void ParamBar::paint (juce::Graphics& g)
 {
     const double v = get ? get() : reset;
     auto b = getLocalBounds();
-    g.setFont (juce::FontOptions (Col::mono(), 10.f, juce::Font::plain));
+    g.setFont (juce::FontOptions (Col::mono(), 11.f, juce::Font::plain));
     g.setColour (Col::mute);
     g.drawText (label, b.removeFromTop (14), juce::Justification::centredLeft);
     g.setColour (isEnabled() ? Col::ink2 : Col::mute);
@@ -2772,6 +2875,87 @@ void PullupSelectaEditor::showLayersMenu()
 }
 
 
+void PullupSelectaEditor::doUndo()
+{
+    showMessage (proc.undo());
+    selStep = -1;
+    refreshAll();
+    grid.repaint();
+}
+
+void PullupSelectaEditor::doRedo()
+{
+    showMessage (proc.redo());
+    selStep = -1;
+    refreshAll();
+    grid.repaint();
+}
+
+void PullupSelectaEditor::showScaleMenu()
+{
+    juce::PopupMenu m;
+    m.addSectionHeader ("Interface size");
+    const int sizes[] { 75, 85, 100, 115, 125, 150 };
+    for (int pct : sizes) m.addItem (pct, juce::String (pct) + "%", true, juce::roundToInt (uiScaleShown * 100) == pct);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (scaleB), [safe = juce::Component::SafePointer<PullupSelectaEditor> (this)] (int id)
+    {
+        if (safe == nullptr || id <= 0) return;
+        if (safe->onUiScale) safe->onUiScale (id / 100.f);
+        safe->scaleB.setButtonText ("UI " + juce::String (id) + "%" + juce::String::fromUTF8 (" \xe2\x96\xbe"));
+    });
+}
+
+void PullupSelectaEditor::showSlotMenu (int slot)
+{
+    const auto letter = [] (int i) { return juce::String::charToString ((juce::juce_wchar) ('A' + i)); };
+    const auto& P = proc.patterns[(size_t) slot];
+    const int nBars = juce::jmax (1, (P.length16 + 15) / 16);
+    juce::PopupMenu m, dup;
+    m.addSectionHeader ("Pattern " + letter (slot) + dot1 + proc.presetDisplayName (slot));
+    m.addItem (1, "Copy pattern " + letter (slot));
+    m.addItem (2, "Paste into " + letter (slot), patternClipboard != nullptr);
+    for (int i = 0; i < kSlots; ++i) if (i != slot) dup.addItem (100 + i, "Pattern " + letter (i) + dot1 + proc.presetDisplayName (i));
+    m.addSubMenu ("Duplicate " + letter (slot) + " to", dup);
+    m.addSeparator();
+    m.addItem (3, "Clear bar " + juce::String (juce::jlimit (1, nBars, page + 1)) + " of " + letter (slot), slot == proc.sequencer.currentSlot());
+    m.addItem (4, "Clear pattern " + letter (slot));
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (slots[(size_t) slot]),
+                     [safe = juce::Component::SafePointer<PullupSelectaEditor> (this), slot, letter] (int id)
+    {
+        if (safe == nullptr || id <= 0) return;
+        auto& self = *safe;
+        auto& pr = self.proc;
+        juce::String msg;
+        if (id == 1) { self.patternClipboard = std::make_unique<ps::Pattern> (pr.patterns[(size_t) slot]); msg = "Pattern " + letter (slot) + " copied."; }
+        else if (id == 2 && self.patternClipboard) { pr.edit ([&] { pr.patterns[(size_t) slot] = *self.patternClipboard; }); msg = "Pasted into pattern " + letter (slot) + ". Undo brings the old one back."; }
+        else if (id >= 100) { const int to = id - 100; pr.edit ([&] { pr.patterns[(size_t) to] = pr.patterns[(size_t) slot]; }); msg = "Pattern " + letter (slot) + " duplicated to " + letter (to) + "."; }
+        else if (id == 3)
+        {
+            const int bar = self.page;
+            int removed = 0;
+            pr.edit ([&]
+            {
+                for (auto& row : pr.patterns[(size_t) slot].rows)
+                {
+                    const int per = ps::kTicksBar / ps::resTicks (row.res);
+                    for (auto it = row.steps.begin(); it != row.steps.end();)
+                        if (it->first / per == bar) { it = row.steps.erase (it); ++removed; } else ++it;
+                }
+            });
+            msg = "Bar " + juce::String (bar + 1) + " cleared (" + juce::String (removed) + " hits). Undo brings them back.";
+        }
+        else if (id == 4)
+        {
+            int removed = 0;
+            pr.edit ([&] { for (auto& row : pr.patterns[(size_t) slot].rows) { removed += (int) row.steps.size(); row.steps.clear(); } });
+            msg = "Pattern " + letter (slot) + " cleared (" + juce::String (removed) + " hits). Undo brings them back.";
+        }
+        self.showMessage (msg);
+        self.refreshAll();
+        self.grid.repaint();
+    });
+}
+
 void PullupSelectaEditor::refitRecordedPads()
 {
     if (! proc.core) return;
@@ -2849,4 +3033,106 @@ void PullupSelectaEditor::showRetakeMenuFor (int pad, juce::Component& target)
         showMessage (proc.retakeAs (pad, (chopper::SoundType) (id - 1)));
         refreshAll();
     });
+}
+
+
+//==============================================================================
+void PullupSelectaEditor::setUiScaleShown (float s)
+{
+    uiScaleShown = s;
+    scaleB.setButtonText ("UI " + juce::String (juce::roundToInt (s * 100)) + "%" + juce::String::fromUTF8 (" \xe2\x96\xbe"));
+}
+
+static std::unique_ptr<juce::PropertiesFile> openWindowSettings()
+{
+    // Shared by every installed version, next to the user presets
+    juce::PropertiesFile::Options o;
+    o.applicationName = "Pullup Selecta";
+    o.filenameSuffix = "settings";
+    o.folderName = "Omnico Audio/Pullup Selecta";
+    o.osxLibrarySubFolder = "Application Support";
+    return std::make_unique<juce::PropertiesFile> (o);
+}
+
+float PullupSelectaWindow::savedUiScale()
+{
+    auto f = openWindowSettings();
+    return juce::jlimit (0.6f, 2.0f, (float) f->getDoubleValue ("uiScale", 1.0));
+}
+
+void PullupSelectaWindow::saveUiScale (float s)
+{
+    auto f = openWindowSettings();
+    f->setValue ("uiScale", s);
+    f->saveIfNeeded();
+}
+
+PullupSelectaWindow::PullupSelectaWindow (PullupSelectaProcessor& p) : AudioProcessorEditor (p)
+{
+    scale = savedUiScale();
+    content = std::make_unique<PullupSelectaEditor> (p);
+    content->setUiScaleShown (scale);
+    content->onUiScale = [this] (float s) { setUiScale (s); };
+    holder.addAndMakeVisible (*content);
+    viewport.setViewedComponent (&holder, false);
+    viewport.setScrollBarsShown (true, false);
+    viewport.setScrollBarThickness (10);
+    viewport.getVerticalScrollBar().setColour (juce::ScrollBar::thumbColourId, Col::mute.withAlpha (0.6f));
+    addAndMakeVisible (viewport);
+    content->addComponentListener (this);
+    setResizable (true, true);
+    setResizeLimits (juce::roundToInt (1180 * scale), 360, juce::roundToInt (2400 * scale), juce::jmax (600, maxWindowHeight()));
+    setSize (juce::roundToInt (1240 * scale), juce::jmin (juce::roundToInt (content->getHeight() * scale), maxWindowHeight()));
+}
+
+PullupSelectaWindow::~PullupSelectaWindow()
+{
+    content->removeComponentListener (this);
+}
+
+int PullupSelectaWindow::maxWindowHeight() const
+{
+    // Never taller than the screen; the view scrolls instead
+    if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+        if (d->userArea.getHeight() > 0) return juce::jmax (480, d->userArea.getHeight() - 70);
+    return 1400;
+}
+
+void PullupSelectaWindow::resized()
+{
+    viewport.setBounds (getLocalBounds());
+    layoutContent();
+}
+
+void PullupSelectaWindow::layoutContent()
+{
+    if (adjusting) return;
+    adjusting = true;
+    const bool scroll = content->getHeight() * scale > (float) getHeight() + 0.5f;
+    const int avail = getWidth() - (scroll ? viewport.getScrollBarThickness() : 0);
+    const int cw = juce::jmax (1180, juce::roundToInt ((float) avail / scale));
+    if (content->getWidth() != cw) content->setSize (cw, content->getHeight());
+    content->setTransform (juce::AffineTransform::scale (scale));
+    holder.setSize (juce::roundToInt ((float) cw * scale), juce::roundToInt ((float) content->getHeight() * scale));
+    adjusting = false;
+}
+
+void PullupSelectaWindow::componentMovedOrResized (juce::Component&, bool, bool wasResized)
+{
+    // The view changed height (a tab or drawer opened): follow it, up to the screen's height
+    if (! wasResized || adjusting) return;
+    const int want = juce::jmin (juce::roundToInt ((float) content->getHeight() * scale), maxWindowHeight());
+    if (want != getHeight()) setSize (getWidth(), want);
+    else layoutContent();
+}
+
+void PullupSelectaWindow::setUiScale (float s)
+{
+    scale = juce::jlimit (0.6f, 2.0f, s);
+    saveUiScale (scale);
+    content->setUiScaleShown (scale);
+    setResizeLimits (juce::roundToInt (1180 * scale), 360, juce::roundToInt (2400 * scale), juce::jmax (600, maxWindowHeight()));
+    setSize (juce::roundToInt ((float) content->getWidth() * scale), juce::jmin (juce::roundToInt ((float) content->getHeight() * scale), maxWindowHeight()));
+    layoutContent();
+    repaint();
 }

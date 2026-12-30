@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 # Every release bumps the minor version (1.1 -> 1.2). Each major.minor version becomes a separate plugin
 # ("Pullup Selecta 1.2") with its own plugin code and bundle ID, so versions install and load side by side.
 # The patch number (1.2.0 -> 1.2.1) is for rebuilds of the same version and replaces it in place.
-project(PullupSelecta VERSION 1.16.0 LANGUAGES C CXX)
+project(PullupSelecta VERSION 1.17.0 LANGUAGES C CXX)
 
 set(PS_VERSION_SHORT "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}")
 set(PS_PRODUCT_NAME "Pullup Selecta ${PS_VERSION_SHORT}")
@@ -16,6 +16,10 @@ string(SUBSTRING "${_ps_digits}" ${PROJECT_VERSION_MAJOR} 1 _ps_major)
 string(SUBSTRING "${_ps_digits}" ${PROJECT_VERSION_MINOR} 1 _ps_minor)
 set(PS_PLUGIN_CODE "Ps${_ps_major}${_ps_minor}") # e.g. Ps11 for 1.1; 1.0 was PlSe
 file(WRITE "${CMAKE_BINARY_DIR}/ps_version.txt" "${PS_VERSION_SHORT}")
+file(WRITE "${CMAKE_BINARY_DIR}/ps_plugin_code.txt" "${PS_PLUGIN_CODE}") # for auval in CI
+
+# Windows: link the C++ runtime statically, so the plugin loads on machines without the Visual C++ redistributable
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,7 +29,7 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 
 option(PS_BUILD_PLUGIN "Build the JUCE plugin (needs JUCE)" ON)
 option(PS_BUILD_TESTS "Build the engine tests" ON)
-option(PS_BUILD_AU "Also build an Audio Unit on macOS" OFF)
+option(PS_BUILD_AU "Also build an Audio Unit on macOS (for Logic and GarageBand)" ON)
 set(PS_JUCE_DIR "" CACHE PATH "Path to a local JUCE checkout. Leave empty to download JUCE automatically.")
 
 # ---------------------------------------------------------------------------
@@ -64,6 +68,7 @@ if(PS_BUILD_TESTS)
     add_test(NAME engine COMMAND ps_engine_tests)
     add_executable(chopper_tests tests/chopper/test_engine.cpp)
     target_link_libraries(chopper_tests PRIVATE chopper_core)
+    add_test(NAME chopper COMMAND chopper_tests) # the recording analyser's own tests
 endif()
 
 # ---------------------------------------------------------------------------
@@ -108,6 +113,8 @@ juce_add_plugin(PullupSelecta
         IS_MIDI_EFFECT FALSE
         EDITOR_WANTS_KEYBOARD_FOCUS TRUE
         COPY_PLUGIN_AFTER_BUILD TRUE
+        HARDENED_RUNTIME_ENABLED TRUE # needed for notarisation once signing is set up
+        AU_MAIN_TYPE kAudioUnitType_MusicDevice
         VST3_CATEGORIES Instrument Drum Sampler)
 
     target_sources(PullupSelecta PRIVATE

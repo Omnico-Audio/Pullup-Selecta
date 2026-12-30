@@ -1,8 +1,20 @@
 # Pullup Selecta
 
-A 16-pad, drums-only UK garage sampler and step sequencer, built with JUCE. It's a VST3 and standalone app for macOS (Apple Silicon) and Windows (x64).
+A 16-pad, drums-only UK garage sampler and step sequencer, built with JUCE. It's a VST3, Audio Unit and standalone app for macOS (Apple Silicon and Intel) and a VST3 and standalone app for Windows (x64).
 
-**Status: Phase 1 (core plugin).** The sequencer, sampler, presets and state saving all work and are tested. The full Phase 2 feature set (Chop Composer, Ghost Notes, Rewind, drop macros, swing heatmap, send effects, sidechain duck, kit bank, undo, MIDI drag-out) is still to come. See the project spec for the roadmap.
+**Status: beta (1.17).** The sequencer, sampler, recording-to-kit, song mode, MIDI drag-out, multi-out, undo and state saving all work and are tested. Still to come before a paid launch: signed and notarised installers, a factory sample library, and send effects. See the project spec for the roadmap.
+
+## Install
+
+Download the zip for your system from the **Releases** page and follow `INSTALL.txt` inside it.
+
+- **macOS 12 or later**, Apple Silicon or Intel: copy the `.vst3` to `/Library/Audio/Plug-Ins/VST3/`, the `.component` (Audio Unit, for Logic and GarageBand) to `/Library/Audio/Plug-Ins/Components/`, and the app to Applications. Until the builds are signed and notarised, run `xattr -dr com.apple.quarantine` on each copied file (INSTALL.txt has the exact commands).
+- **Windows 10 or later**, 64-bit: copy the `.vst3` folder to `C:\Program Files\Common Files\VST3\`. SmartScreen may warn about the Standalone app until it's code-signed: choose **More info**, then **Run anyway**.
+- Then rescan plugins in your DAW. Each version installs as its own plugin, so older projects keep opening with the version they were made in.
+
+**Getting started:** press play in your DAW and pattern A plays the built-in kit. Up and down arrows change preset, Cmd-Z / Ctrl-Z undoes any change, and dropping a long recording anywhere on the plugin turns it into a kit.
+
+## Building
 
 - Building on a Mac: [docs/BUILDING-macOS.md](docs/BUILDING-macOS.md)
 - Building on Windows: install Visual Studio 2022 or later with C++ and CMake 3.22 or later, then run `cmake -B build -A x64` and `cmake --build build --config Release`. JUCE downloads automatically.
@@ -12,13 +24,13 @@ A 16-pad, drums-only UK garage sampler and step sequencer, built with JUCE. It's
 
 Every release is named with its version (**Pullup Selecta 1.1**, **1.2** and so on) and installs as its own plugin with its own ID, so versions sit side by side in your DAW instead of overwriting each other. Download them from the **Releases** page. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
 
-To cut a release, bump `project(PullupSelecta VERSION x.y.0)` in `CMakeLists.txt`, add a `## x.y` section to [CHANGELOG.md](CHANGELOG.md), and push to `phase-1-core`. The plugin name, plugin code (`Ps` + major + minor) and bundle ID all follow from the version. CI builds and tests on macOS (Apple Silicon) and Windows (x64), and runs the engine tests on Linux. A release step then checks whether `vx.y.0` already has a release. If it doesn't, it creates the release and tag on that commit, attaches the macOS zip and the Windows zip, and uses the changelog section as its notes. The macOS build and engine tests must pass; if only the Windows build fails, the release goes out with the macOS zip alone. Releases made by hand from the Releases page get the zips attached too.
+To cut a release, bump `project(PullupSelecta VERSION x.y.0)` in `CMakeLists.txt`, add a `## x.y` section to [CHANGELOG.md](CHANGELOG.md), and push to `phase-1-core`. The plugin name, plugin code (`Ps` + major + minor) and bundle ID all follow from the version. CI builds and tests on macOS (universal: Apple Silicon and Intel, VST3 + AU + Standalone) and Windows (x64), and runs the engine tests on Linux. A release step then checks whether `vx.y.0` already has a release. If it doesn't, it creates the release and tag on that commit, attaches the macOS zip and the Windows zip, and uses the changelog section as its notes. The macOS build and engine tests must pass; if only the Windows build fails, the release goes out with the macOS zip alone. Releases made by hand from the Releases page get the zips attached too.
 
-## What's in Phase 1
+## What's in it
 
-- **16 drum pads** in two banks. Bank A: kick, snare, rim, clap, closed and open hat, shaker, block. Bank B: kick 2, snare 2, high and low tom, conga, cowbell, ride, crash. Each loads a sample of up to 30 seconds (WAV, AIFF, FLAC, MP3, OGG) by drag and drop or the Load button. Longer files keep their first 30 seconds; the region picker comes in Phase 2.
+- **16 drum pads** in two banks. Bank A: kick, snare, rim, clap, closed and open hat, shaker, block. Bank B: kick 2, snare 2, high and low tom, conga, cowbell, ride, crash. Each holds a sample of up to 30 seconds, plus up to 7 layers (WAV, AIFF, FLAC, MP3, OGG) by drag and drop or the Load button. Longer files keep their first 30 seconds; the region picker comes in Phase 2.
 - **Host-synced, sample-accurate sequencing** at 840 ticks per beat, so triplets, quintuplets and septuplets land exactly. It has an internal clock for the standalone app or when the host is stopped.
-- **8 patterns (A–H)**, each 4 to 256 steps (up to 16 bars). The **Bar** buttons next to Length pick which bar you're editing; the bar under the playhead is tinted, and **Follow** keeps the view on it while playing. Switching patterns while playing waits for the end of the current one.
+- **8 patterns (A–H)**, each 4 to 256 steps (up to 16 bars). The **Bar** buttons next to Length pick which bar you're editing; the bar under the playhead is tinted, and **Follow bar** keeps the view on it while playing. The left and right arrow keys move between bars. Switching patterns while playing waits for the end of the current one.
 - **Per-pad resolution**: 1/4, 1/8, 1/16, 1/32, plus 1/8, 1/16 and 1/32 triplets, quintuplets and septuplets. Each pad can also have its own **row loop length** for polymeter.
 - **Per-step settings**: velocity, accent, probability, ratchet (×1 to ×8), pitch, gate, nudge, condition (A:B, Fill, Not fill, First, Not first) and slice. **Parameter locks** cover tune, start, decay, cutoff, resonance and drive.
 - **Groove**: 10 templates plus the loaded preset's own swing, an amount control (0–150%), seeded humanize, and a **Skip** control that morphs a 4x4 kick toward 2-step. Swing is capped by tempo (about 66% below 100 BPM, 62.5% at 120, 58% from 135) so the short 16th never gets too short. **Humanize** follows the family's timing research: slow, correlated (1/f) drift per lane plus a little jitter, with the kick kept on the grid, hats and shaker sharing half their drift, and every offset capped at 15% of a 16th (at most 20 ms). 50% gives the research defaults.
@@ -27,6 +39,9 @@ To cut a release, bump `project(PullupSelecta VERSION x.y.0)` in `CMakeLists.txt
 - **Song mode** (Song tab): chain patterns, each played 1–32 times, into a song of up to 32 parts that loops. In a DAW the song follows the DAW's position, so starting playback anywhere plays the right part.
 - **MIDI drag-out**: drag **Drag MIDI: pattern** or **Drag MIDI: song** onto a MIDI track to drop the part as it plays (groove and humanize included), or click to save a .mid file.
 - **Round robin and velocity layers**: up to 8 sounds per pad, from files or from more choices in a recording (Mix tab, **Layers**), played in turn, by velocity (soft to hard by loudness) or at random.
+- **Undo and redo** (Cmd-Z / Ctrl-Z, Shift-Cmd-Z / Ctrl-Y, or the buttons on the tab row) for every change to the patterns and pad settings, one step per gesture.
+- **Pattern copy, paste, duplicate and clear**: right-click a pattern letter.
+- **Interface size** 75–150% (UI on the tab row), remembered across versions. The window never grows past your screen; it scrolls instead.
 - **Bus compressor** and master level.
 - **Multi-out**: eight stereo outputs. Turn on outputs 2–8 in your DAW, then pick each pad's output with **OUT** on the Kit tab, or **Outputs** for all pads (by group, or pads 1–8 on outputs 1–8). Extra outputs carry the dry pad (no bus compressor or fill sweep). A pad sent to an output the DAW hasn't turned on plays on Main.
 - **Automation**: every pad's tune, decay, level, pan and mute is a DAW parameter (80 in all), so they can be automated or mapped to a controller. Changes made in the plugin show up in the DAW, and the other way round.
@@ -52,7 +67,7 @@ To cut a release, bump `project(PullupSelecta VERSION x.y.0)` in `CMakeLists.txt
 
 ## Editing in the plugin
 
-- Each lane has **‹ ›** (other sounds for that pad from the core recording), **L** (lock the lane against Mutate), **M** and **S**. Space plays and stops; the arrow keys change preset. Shared with Nodal Selecta.
+- Each lane has **‹ ›** (other sounds for that pad from the core recording), **L** (lock the lane against Mutate), **M** and **S**. Space plays and stops in the Standalone; up and down change preset (shared with Nodal Selecta), left and right change bar.
 - Click a step to turn it on or off. **Click and drag a hit up or down** to change its velocity (Shift for fine steps); louder hits are drawn larger and brighter. **Right-click** (or Alt-click) a step to select it and open the Step tab.
 - With a step selected, turning Tune, Start, Decay, Cutoff, Resonance or Drive on the Pad tab **locks** that value to the step. The knob label turns gold, and the step shows a dot.
 - Click a pad name to select it and hear it.
@@ -78,17 +93,18 @@ The engine has no JUCE dependency, so its timing and sound logic can be tested o
 cmake -B build -DPS_BUILD_PLUGIN=OFF && cmake --build build && ctest --test-dir build
 ```
 
-## Known limitations in Phase 1
+## Known limitations
 
-- The editor and audio thread share the pattern data under a lock that the audio thread only *tries* to take. If you edit at the exact moment a block is processed, that block's sequencing is skipped, which can drop a hit. Phase 2 moves to lock-free pattern updates.
-- Replacing a pad's sample can free the old audio on the audio thread. Phase 2 moves that release to a background thread.
-- No undo yet, no region picker for files longer than 30 seconds, and the placeholder sounds are synthesized stand-ins until the real kit lands.
+- The editor and audio thread share the pattern data under a lock that the audio thread only *tries* to take. If you edit at the exact moment a block is processed, that block's new hits are skipped (sounds already playing carry on). Saving and loading hold the lock only to swap data in, so this is rare.
+- Undo covers patterns and pad settings, not loading a sound.
+- No region picker for files longer than 30 seconds, and the built-in kit is synthesised until the factory sample library lands.
+- Builds aren't signed or notarised yet, so macOS and Windows warn on first use (see Install).
 - Fills that call for reverb washes or stretched samples use what the plugin has today (filter sweeps, open-hat swells, crashes). Reverb arrives with the send effects in Phase 2.
 - Projects saved before the drums-only kit are migrated on load: Kick 2, Snare 2 and Perc 2 (now Conga) keep their steps and samples; the old melodic pads are dropped.
-- Only the VST3 and standalone builds are set up. AU is an option (`-DPS_BUILD_AU=ON`), and CLAP is planned once tested in Bitwig.
+- VST3, Audio Unit (macOS) and Standalone are built. CI runs auval and pluginval on every build and reports them in the log; they become release gates once they've settled. CLAP and AAX aren't planned yet.
 
 ## Licensing
 
 Pullup Selecta is built on **JUCE**, used under the commercial JUCE licence ([JUCE 9 EULA](https://juce.com/legal/juce-9-licence/)) rather than the AGPLv3. The free Starter tier covers annual revenue or funding up to $20,000; above that, the EULA requires a paid tier (Indie up to $300,000, Pro beyond).
 
-The source is published on GitHub so CI builds are free, but it is not released under an open-source licence: © Omnico Audio, all rights reserved. Copies of the 1.13 release, which shipped with the AGPL text, stay under that licence for anyone who already has them; from 1.14 the AGPL no longer applies.
+The source is published on GitHub so CI builds are free, but it is not released under an open-source licence: © Omnico Audio, all rights reserved. Each release zip includes `EULA.txt` (a draft until reviewed by a lawyer), `NOTICE.txt` (JUCE, the VST3 SDK's MIT licence, trademarks, privacy) and `INSTALL.txt`. Copies of the 1.13 release, which shipped with the AGPL text, stay under that licence for anyone who already has them; from 1.14 the AGPL no longer applies.

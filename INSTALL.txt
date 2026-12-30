@@ -1,0 +1,45 @@
+Pullup Selecta: installing
+==========================
+
+System requirements
+- macOS 12 or later, Apple Silicon or Intel (VST3, Audio Unit, or the Standalone app)
+- Windows 10 or later, 64-bit (VST3, or the Standalone app)
+- A DAW that loads VST3 or Audio Unit instruments: Ableton Live, FL Studio, Bitwig Studio,
+  Logic Pro and GarageBand (Audio Unit), Reaper, Cubase, Studio One and others
+
+Each version installs as its own plugin ("Pullup Selecta 1.17" and so on), so older projects
+keep opening with the version they were made in. Install as many versions as you like.
+
+macOS
+1. Copy "Pullup Selecta x.y.vst3" to  /Library/Audio/Plug-Ins/VST3/
+   (or ~/Library/Audio/Plug-Ins/VST3/ for your user only).
+2. Copy "Pullup Selecta x.y.component" to  /Library/Audio/Plug-Ins/Components/
+   (or ~/Library/Audio/Plug-Ins/Components/). Logic and GarageBand use this one.
+3. Copy "Pullup Selecta x.y.app" to Applications if you want the Standalone app.
+4. Until the plugin is signed and notarised by Apple, macOS may refuse to open it.
+   Open Terminal and run, once per file you copied (adjust the paths and version):
+     xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/Pullup Selecta 1.17.vst3"
+     xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/Components/Pullup Selecta 1.17.component"
+     xattr -dr com.apple.quarantine "/Applications/Pullup Selecta 1.17.app"
+5. Rescan plugins in your DAW. In Logic, the Audio Unit appears under
+   AU Instruments > Omnico Audio.
+
+Windows
+1. Copy the "Pullup Selecta x.y.vst3" folder to  C:\Program Files\Common Files\VST3\
+2. Copy "Pullup Selecta x.y.exe" anywhere you like for the Standalone app.
+3. Until the files are code-signed, Windows SmartScreen may warn when you start the
+   Standalone app: choose "More info", then "Run anyway".
+4. Rescan plugins in your DAW.
+
+Your presets
+User presets live in one folder shared by every installed version:
+- macOS:   ~/Library/Application Support/Omnico Audio/Pullup Selecta/User Presets
+- Windows: %APPDATA%\Omnico Audio\Pullup Selecta\User Presets
+
+Getting started
+- Press play in your DAW: pattern A plays the built-in kit straight away.
+- Up and down arrows change preset; Cmd-Z / Ctrl-Z undoes any change.
+- Drop a long recording (a walk, a kitchen, a jam) anywhere on the plugin to turn it into a kit.
+- The Song tab chains patterns into a song and drags them out as MIDI.
+
+Licences: see EULA.txt and NOTICE.txt.

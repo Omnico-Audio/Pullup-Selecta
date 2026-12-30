@@ -82,7 +82,7 @@ The first build takes a few minutes. When it finishes:
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-You should see two tests pass: `engine` (84 checks) and `plugin` (20 checks).
+You should see the tests pass: `engine` (about 52,000 checks), `chopper` (the recording analyser) and `plugin` (about 600 checks).
 
 ## 6. Open it in your DAW
 

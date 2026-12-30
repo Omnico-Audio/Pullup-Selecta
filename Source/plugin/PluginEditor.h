@@ -6,13 +6,13 @@ namespace Col
 {
 // Matrix Pastel: warm near-black, monospaced type, pastel row colours, one brass accent.
 const juce::Colour bg { 0xff070807 }, panel { 0xff0d0e0b }, off { 0xff1a1b17 }, edge { 0xff23241f },
-                   gold { 0xffc9a43a }, gold2 { 0xffe0c36a }, ink { 0xffe8e6da }, ink2 { 0xffbdbbaf }, mute { 0xff6a6b60 },
+                   gold { 0xffc9a43a }, gold2 { 0xffe0c36a }, ink { 0xffe8e6da }, ink2 { 0xffbdbbaf }, mute { 0xff807f74 },
                    beatDot { 0xff34362e }, track { 0xff171814 }, yellow { 0xffe8e6da }, red { 0xffe8e6da };
 inline juce::Colour row (int pad)
 {
     static const juce::Colour c[] {
         juce::Colour (0xfff4ff7a), juce::Colour (0xffebb487), juce::Colour (0xffd9c27a), juce::Colour (0xffb7c784),
-        juce::Colour (0xff93d8ca), juce::Colour (0xff93b6dd), juce::Colour (0xffaecda4), juce::Colour (0xffdda7b8),
+        juce::Colour (0xff93d8ca), juce::Colour (0xff93b6dd), juce::Colour (0xffc3b1e1), juce::Colour (0xffdda7b8), // shaker lavender, apart from the clap's green
         // Bank B: the same family, shifted a little
         juce::Colour (0xffe8a598), juce::Colour (0xffe3c09a), juce::Colour (0xffcfc48e), juce::Colour (0xffa9c99a),
         juce::Colour (0xffa5d6e4), juce::Colour (0xffa9aee0), juce::Colour (0xffc4b5dc), juce::Colour (0xffe3b3a3) };
@@ -234,6 +234,12 @@ public:
     void showSong() { setBottomTab (2); }
     void setSoundOpenForTools() { setSoundOpen (true); }
     bool keyPressed (const juce::KeyPress&) override;
+    // 1.17: undo / redo and UI size (the window that holds this view does the scaling and scrolling)
+    std::function<void (float)> onUiScale;
+    float uiScaleShown = 1.f;
+    void doUndo();
+    void doRedo();
+    void setUiScaleShown (float s);
     juce::String currentPresetName() const { return presetBox.getText(); }
     bool soundOpen = false;
     void setSoundOpen (bool open);
@@ -315,6 +321,10 @@ private:
     // Rate (in a DAW) and the Macros / Kit tabs, as in Nodal Selecta
     std::array<juce::TextButton, 10> rateB;
     juce::TextButton macrosTabB { "Macros" }, kitTabB { "Kit" }, songTabB { "Song" };
+    juce::TextButton undoB { "Undo" }, redoB { "Redo" }, scaleB;
+    void showScaleMenu();
+    void showSlotMenu (int slot);
+    std::unique_ptr<ps::Pattern> patternClipboard;
     // Song tab (1.16): song mode, the chain of patterns, MIDI drag-out
     juce::ToggleButton songT { "Song mode" };
     std::array<juce::TextButton, ps::Song::kMax> songChips;
@@ -374,4 +384,31 @@ private:
     Knob* addKnob (std::vector<std::unique_ptr<Knob>>& group, const juce::String& name, double lo, double hi, double step, double mid = 0);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PullupSelectaEditor)
+};
+
+/** The plugin window: holds the main view in a scrolling viewport and scales it (UI size 75-150%),
+    so the whole interface fits any screen, a 13" laptop included. */
+class PullupSelectaWindow : public juce::AudioProcessorEditor, private juce::ComponentListener
+{
+public:
+    explicit PullupSelectaWindow (PullupSelectaProcessor&);
+    ~PullupSelectaWindow() override;
+    void paint (juce::Graphics& g) override { g.fillAll (Col::bg); }
+    void resized() override;
+    PullupSelectaEditor& main() { return *content; }
+    void setUiScale (float s);
+    float uiScale() const { return scale; }
+    static float savedUiScale();
+    static void saveUiScale (float);
+
+private:
+    void componentMovedOrResized (juce::Component&, bool wasMoved, bool wasResized) override;
+    void layoutContent();
+    int maxWindowHeight() const;
+    juce::Component holder;
+    juce::Viewport viewport;
+    std::unique_ptr<PullupSelectaEditor> content;
+    float scale = 1.f;
+    bool adjusting = false;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PullupSelectaWindow)
 };

@@ -162,6 +162,8 @@ void Sequencer::process (const Transport& t, int numSamples, const std::array<Pa
         autoPick = -2;
         songChanged = false;
         if (song.active()) alignSong (nextTick);
+        resetDrift (s.seed, nextTick / (4 * kTicksBar)); // drift starts fresh wherever playback starts
+        lastHandTick = -1;
     }
     wasRunning = true;
     running = true;
@@ -216,7 +218,7 @@ void Sequencer::process (const Transport& t, int numSamples, const std::array<Pa
     busHighPassHz = hz;
 }
 
-int Sequencer::pickFill (int choice, double maxLength)
+int Sequencer::pickFill (int choice, double maxLength, uint32_t key)
 {
     const auto& all = fills();
     if (choice >= FirstFill) return std::min (choice - FirstFill, (int) all.size() - 1);
@@ -226,8 +228,7 @@ int Sequencer::pickFill (int choice, double maxLength)
     for (int i = 0; i < (int) all.size() && n < 64; ++i)
         if ((style == nullptr || all[(size_t) i].style == style) && all[(size_t) i].length <= maxLength + 1e-9) candidates[n++] = i;
     if (n == 0) return -1;
-    probState ^= probState << 13; probState ^= probState >> 17; probState ^= probState << 5;
-    return candidates[probState % (uint32_t) n];
+    return candidates[std::min (n - 1, (int) (hashRandom (key) * n))];
 }
 
 void Sequencer::startFill (int index, int64_t start, int64_t end)
@@ -306,7 +307,7 @@ void Sequencer::scheduleTick (int64_t tick, double when, double spt, const std::
     if (! fill.scheduled && fillArmed.load())
     {
         // Manual: random picks stay within one bar; a chosen fill can be any length.
-        const int idx = pickFill (s.fillChoice, s.fillChoice >= FirstFill ? 1e9 : 16.0);
+        const int idx = pickFill (s.fillChoice, s.fillChoice >= FirstFill ? 1e9 : 16.0, s.seed * 0x9E3779B1u + (uint32_t) (tick / bar) * 7919u + 1u);
         const int64_t L = fillTicks (idx);
         int64_t start, end;
         if (L <= bar) { end = ((rel + L + bar - 1) / bar) * bar; start = end - L; }
@@ -318,7 +319,7 @@ void Sequencer::scheduleTick (int64_t tick, double when, double spt, const std::
     if (! fill.scheduled && s.autoFillEvery > 0)
     {
         const int64_t phrase = (int64_t) s.autoFillEvery * bar;
-        if (rel % phrase == 0 || autoPick == -2) autoPick = pickFill (s.fillChoice, s.autoFillEvery * 16.0);
+        if (rel % phrase == 0 || autoPick == -2) autoPick = pickFill (s.fillChoice, s.autoFillEvery * 16.0, s.seed * 0x9E3779B1u + (uint32_t) (tick / phrase) * 104729u + 2u);
         const int64_t L = fillTicks (autoPick);
         if ((rel + L) % phrase == 0)
         {
@@ -391,8 +392,9 @@ void Sequencer::scheduleTick (int64_t tick, double when, double spt, const std::
         if (! st->cond.passes (loop, inFill)) continue;
         if (st->probability < 100)
         {
-            probState ^= probState << 13; probState ^= probState >> 17; probState ^= probState << 5;
-            if ((probState % 100u) >= (uint32_t) st->probability) continue;
+            // Keyed on the seed, the row and the absolute step, so the same position always makes the same choice
+            const double roll = hashRandom (s.seed * 2246822519u + (uint32_t) r * 3266489917u + (uint32_t) (tick / rt) * 668265263u);
+            if (roll * 100.0 >= (double) st->probability) continue;
         }
 
         double tm = when;

@@ -122,6 +122,13 @@ void Sampler::allNotesOff()
     for (auto& v : voices) { v.active = false; v.set.reset(); }
 }
 
+void Sampler::resetVariation (uint32_t seed)
+{
+    rrCounter.fill (0);
+    varRng = seed * 2654435761u + 0x2545F491u;
+    if (varRng == 0) varRng = 0x2545F491u;
+}
+
 std::shared_ptr<const SampleSet> Sampler::pickSet (int pad, float velocity)
 {
     const auto& L = layers[(size_t) pad];
@@ -164,12 +171,16 @@ void Sampler::trigger (const TriggerEvent& e, int offset)
     double s0 = lock (LockParam::Start, p.start), s1 = p.end;
     if (p.sliceOn)
     {
-        const auto pts = slicePoints (p, *set);
-        const int n = (int) pts.size();
-        int si = (st && st->slice >= 0) ? st->slice : (e.stepIndex % std::max (1, n));
-        si = std::clamp (si, 0, n - 1);
-        s0 = pts[(size_t) si];
-        s1 = si + 1 < n ? pts[(size_t) si + 1] : 1.0;
+        // Slice points worked out in place (no allocation on the audio thread)
+        const int n = p.sliceCount > 0 ? p.sliceCount : (int) set->autoSlices.size();
+        if (n > 0)
+        {
+            auto point = [&] (int i) { return p.sliceCount > 0 ? (double) i / p.sliceCount : set->autoSlices[(size_t) i]; };
+            int si = (st && st->slice >= 0) ? st->slice : (e.stepIndex % n);
+            si = std::clamp (si, 0, n - 1);
+            s0 = point (si);
+            s1 = si + 1 < n ? point (si + 1) : 1.0;
+        }
     }
     if (s1 <= s0) s1 = std::min (1.0, s0 + 0.01);
 
@@ -183,12 +194,24 @@ void Sampler::trigger (const TriggerEvent& e, int offset)
     const double fadeMs = std::max (0.0f, p.sliceFadeMs);
 
     Voice* v = nullptr;
-    for (auto& c : voices) if (! c.active) { v = &c; break; }
-    if (v == nullptr) v = &*std::min_element (voices.begin(), voices.end(), [] (auto& a, auto& b) { return a.age < b.age; });
+    for (int i = 0; i < kVoices; ++i) if (! voices[(size_t) i].active) { v = &voices[(size_t) i]; break; }
+    if (v == nullptr)
+    {
+        // Steal the oldest, but let it fade out in a tail slot rather than cut off
+        v = &*std::min_element (voices.begin(), voices.begin() + kVoices, [] (auto& a, auto& b) { return a.age < b.age; });
+        Voice* tail = nullptr;
+        for (int i = kVoices; i < kVoices + kTails; ++i) if (! voices[(size_t) i].active) { tail = &voices[(size_t) i]; break; }
+        if (tail == nullptr) tail = &*std::min_element (voices.begin() + kVoices, voices.end(), [] (auto& a, auto& b) { return a.age < b.age; });
+        *tail = *v;
+        tail->fadeOut = std::max (tail->fadeOut, 0.005 * sr);
+        tail->lifeLeft = std::min<int64_t> (tail->lifeLeft, (int64_t) tail->fadeOut);
+        tail->fadeAt = -1;
+    }
 
     v->active = true;
     v->pad = e.pad;
     v->choke = p.choke;
+    v->out = std::clamp (p.out, 0, kMaxOuts - 1); // fixed for the life of the hit, so changing OUT never jumps a sounding voice
     v->set = set;
     v->data = &d;
     v->pos = p.reverse ? (1 - s1) * len : s0 * len;
@@ -246,10 +269,19 @@ void Sampler::render (float* const* outL, float* const* outR, int numOuts, int n
 {
     float* L = outL[0];
     float* R = outR[0];
+    if (fadeAllRequest.exchange (false))
+        for (auto& v : voices)
+            if (v.active)
+            {
+                // All notes off (stop, project load, CC 123): a short fade, never a cut
+                v.fadeOut = std::max (v.fadeOut, 0.005 * sr);
+                v.lifeLeft = std::min<int64_t> (v.lifeLeft, (int64_t) v.fadeOut);
+                v.fadeAt = -1;
+            }
     for (auto& v : voices)
     {
         if (! v.active) continue;
-        const int o = std::clamp (params[(size_t) v.pad].out, 0, kMaxOuts - 1);
+        const int o = v.out;
         float* VL = o < numOuts && outL[o] != nullptr && outR[o] != nullptr ? outL[o] : L;
         float* VR = VL == L ? R : outR[o];
         const SampleData& d = *v.data;
@@ -302,12 +334,25 @@ void Sampler::render (float* const* outL, float* const* outR, int numOuts, int n
         if (! v.active) v.set.reset();
     }
 
-    // Fill sweep: a high-pass on the whole kit. Coefficients update once per block without resetting state.
-    if (busHighPassHz > 0)
+    // Fill sweep: a high-pass on the whole kit. Coefficients update once per block without resetting state,
+    // and the filter fades in and out over 10 ms so starting or ending a sweep never clicks.
+    const double target = busHighPassHz > 0 ? 1.0 : 0.0;
+    if (busHighPassHz > 0 || busHpMix > 0)
     {
-        busHp.set (FilterType::HighPass, busHighPassHz, 0.9, sr, busHpCurrent <= 0);
-        busHpCurrent = busHighPassHz;
-        for (int i = 0; i < n; ++i) { L[i] = busHp.process (L[i], 0); R[i] = busHp.process (R[i], 1); }
+        if (busHighPassHz > 0)
+        {
+            busHp.set (FilterType::HighPass, busHighPassHz, 0.9, sr, busHpMix <= 0);
+            busHpCurrent = busHighPassHz;
+        }
+        const double step = 1.0 / (0.010 * sr);
+        for (int i = 0; i < n; ++i)
+        {
+            busHpMix = target > busHpMix ? std::min (target, busHpMix + step) : std::max (target, busHpMix - step);
+            const float m = (float) busHpMix;
+            const float hl = busHp.process (L[i], 0), hr = busHp.process (R[i], 1);
+            L[i] += m * (hl - L[i]);
+            R[i] += m * (hr - R[i]);
+        }
     }
     else busHpCurrent = 0;
 

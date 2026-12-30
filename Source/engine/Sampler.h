@@ -3,6 +3,7 @@
 #include "Model.h"
 #include "Sequencer.h"
 #include <array>
+#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -84,7 +85,12 @@ public:
         Auxiliary outputs carry the dry pad (master gain, no bus compressor or fill sweep). */
     static constexpr int kMaxOuts = 8;
     void render (float* const* outL, float* const* outR, int numOuts, int numSamples);
+    /** Hard stop, for prepare() only (no audio running). */
     void allNotesOff();
+    /** Any thread: every sounding voice fades out (at least 5 ms) at the start of the next render. */
+    void requestFadeAll() { fadeAllRequest.store (true); }
+    /** Transport start: round robin restarts and Random layers replay the same way for the same seed. */
+    void resetVariation (uint32_t seed);
 
 private:
     struct Biquad
@@ -106,7 +112,7 @@ private:
     struct Voice
     {
         bool active = false;
-        int pad = 0, choke = 0;
+        int pad = 0, choke = 0, out = 0;
         std::shared_ptr<const SampleSet> set;
         const SampleData* data = nullptr;
         double pos = 0, inc = 1, endPos = 0;
@@ -125,9 +131,13 @@ private:
     int64_t ageCounter = 0;
     std::array<uint32_t, kPads> rrCounter {};
     uint32_t varRng = 0x2545F491u;
-    std::array<Voice, 64> voices;
+    // 64 playing voices plus 8 tail slots: a stolen voice moves to a tail slot and fades out there instead of cutting off
+    static constexpr int kVoices = 64, kTails = 8;
+    std::array<Voice, kVoices + kTails> voices;
+    std::atomic<bool> fadeAllRequest { false };
     double compEnv = 0;
     Biquad busHp;
     float busHpCurrent = 0;
+    double busHpMix = 0; // fill sweep fades in and out over 10 ms rather than switching
 };
 } // namespace ps

@@ -50,9 +50,27 @@ public:
     template <typename Fn>
     void edit (Fn&& fn)
     {
-        const juce::ScopedLock sl (modelLock);
-        fn();
+        {
+            const juce::ScopedLock sl (modelLock);
+            fn();
+        }
+        ++editCount;
+        retireReplaced();
     }
+
+    // Undo / redo (1.17): every change to the patterns or pad settings, one step per gesture.
+    // Samples themselves aren't part of it (loading a sound is not undone), but their pad settings are.
+    /** Message thread: records an undo step if the patterns or pad settings changed since the last one.
+        Runs on the timer, between mouse gestures, so a drag is one step. */
+    void captureUndo();
+    juce::String undo();
+    juce::String redo();
+    bool canUndo() const { return ! undoStack.empty(); }
+    bool canRedo() const { return ! redoStack.empty(); }
+    /** Message thread: any sample or layer that was swapped out is kept here until no voice uses it, then freed
+        on the message thread, so the audio thread never frees sample memory. */
+    void retireReplaced();
+    void collectRetired();
 
     juce::AudioProcessorValueTreeState params;
 
@@ -196,7 +214,7 @@ private:
     std::array<std::array<std::atomic<float>*, kPadAuto>, ps::kPads> padRaw {};
     std::array<std::array<juce::RangedAudioParameter*, kPadAuto>, ps::kPads> padParam {};
     std::array<std::array<std::atomic<float>, kPadAuto>, ps::kPads> padLast {};
-    struct SyncTimer : juce::Timer { PullupSelectaProcessor& p; explicit SyncTimer (PullupSelectaProcessor& o) : p (o) {} void timerCallback() override { p.syncPadParamsToHost(); } } syncTimer { *this };
+    struct SyncTimer : juce::Timer { PullupSelectaProcessor& p; explicit SyncTimer (PullupSelectaProcessor& o) : p (o) {} void timerCallback() override { p.syncPadParamsToHost(); p.retireReplaced(); p.collectRetired(); p.captureUndo(); } } syncTimer { *this };
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void initPads();
 
@@ -208,8 +226,9 @@ private:
     void joinCoreThread();
 
     // One-sound preview player for the event map (independent of the pads)
-    std::shared_ptr<const ps::SampleData> preview, previewKeep, previewKeep2, previewPlaying;
-    double previewPos = 0;
+    std::shared_ptr<const ps::SampleData> preview, previewPlaying, previewOld;
+    std::vector<std::shared_ptr<const ps::SampleData>> retiredPreviews; // message thread: freed once the audio thread lets go
+    double previewPos = 0, previewOldPos = 0, previewOldGain = 0;
     bool previewNew = false;
     void renderPreview (float* L, float* R, int n);
 
@@ -221,8 +240,28 @@ private:
 
     juce::ValueTree patternsToTree() const;
     void patternsFromTree (const juce::ValueTree&);
-    juce::ValueTree padsToTree() const;
-    void padsFromTree (const juce::ValueTree&);
+    struct PadsSnapshot
+    {
+        std::array<ps::PadParams, ps::kPads> params;
+        std::array<std::shared_ptr<const ps::SampleSet>, ps::kPads> samples;
+        std::array<std::vector<std::shared_ptr<const ps::SampleSet>>, ps::kPads> layers;
+        std::array<int, ps::kPads> coreVars {};
+    };
+    juce::ValueTree padsToTree (const PadsSnapshot&) const;      // no lock needed: works on a copy
+    PadsSnapshot padsFromTree (const juce::ValueTree&) const;    // decodes outside the lock; the caller swaps it in
+    std::vector<std::shared_ptr<const ps::SampleSet>> retired;
+    struct UndoState { juce::ValueTree patterns, pads; std::array<ps::PadParams, ps::kPads> params; };
+    std::vector<UndoState> undoStack, redoStack;
+    UndoState undoBase;
+    uint32_t editCount = 0, undoSeenCount = 0;
+    UndoState currentUndoState() const;
+    void applyUndoState (const UndoState&);
+    std::array<std::shared_ptr<const ps::SampleSet>, ps::kPads> heldSamples;
+    std::array<std::vector<std::shared_ptr<const ps::SampleSet>>, ps::kPads> heldLayers;
+    // Standalone clock: whole samples since the last tempo change, so the position never drifts
+    double internalPpqBase = 0, internalBpmAt = 0;
+    int64_t internalSamples = 0;
+    bool wasTransportRunning = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PullupSelectaProcessor)
 };

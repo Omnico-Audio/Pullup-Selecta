@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: ['**']
+    branches: ['**', '!wip-*'] # backup branches don't build
     tags: ['v*']
   pull_request:
   release:
@@ -12,16 +12,22 @@ on:
 permissions:
   contents: write # lets builds publish a GitHub Release
 
+# A newer push to a branch cancels its older runs, except on phase-1-core, where every version must finish and release
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/phase-1-core' }}
+
 jobs:
   macos:
-    name: macOS (Apple Silicon)
+    name: macOS (universal)
     runs-on: macos-latest
+    timeout-minutes: 90
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v5
       - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DPS_BUILD_AU=ON # Apple Silicon and Intel
       - name: Read version
         id: version
         run: |
@@ -31,20 +37,37 @@ jobs:
         run: cmake --build build --config Release -j 4
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Validate (auval)
+        # Reported in the log; not yet a gate while the first runs settle
+        continue-on-error: true
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R build/PullupSelecta_artefacts/Release/AU/*.component ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          auval -v aumu "$(cat build/ps_plugin_code.txt)" Omni
+      - name: Validate (pluginval)
+        continue-on-error: true
+        run: |
+          curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q pluginval.zip
+          pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --skip-gui-tests --validate build/PullupSelecta_artefacts/Release/VST3/*.vst3
       - name: Package
         run: |
           mkdir -p "dist/Pullup Selecta $PS_VERSION"
           cp -R build/PullupSelecta_artefacts/Release/VST3/*.vst3 "dist/Pullup Selecta $PS_VERSION/"
+          cp -R build/PullupSelecta_artefacts/Release/AU/*.component "dist/Pullup Selecta $PS_VERSION/"
           cp -R build/PullupSelecta_artefacts/Release/Standalone/*.app "dist/Pullup Selecta $PS_VERSION/"
-          cd dist && ditto -c -k --keepParent "Pullup Selecta $PS_VERSION" "PullupSelecta-$PS_VERSION-macOS-arm64.zip"
+          cp INSTALL.txt NOTICE.txt EULA.txt "dist/Pullup Selecta $PS_VERSION/"
+          cd dist && ditto -c -k --keepParent "Pullup Selecta $PS_VERSION" "PullupSelecta-$PS_VERSION-macOS.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: macos-zip
-          path: dist/PullupSelecta-${{ env.PS_VERSION }}-macOS-arm64.zip
+          path: dist/PullupSelecta-${{ env.PS_VERSION }}-macOS.zip
 
   windows:
     name: Windows (x64)
     runs-on: windows-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
       - name: Configure
@@ -56,6 +79,14 @@ jobs:
         run: cmake --build build --config Release -j 4
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Validate (pluginval)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pluginval
+          $vst = (Get-ChildItem build/PullupSelecta_artefacts/Release/VST3/*.vst3)[0].FullName
+          ./pluginval/pluginval.exe --strictness-level 5 --skip-gui-tests --validate "$vst"
       - name: Package
         shell: pwsh
         run: |
@@ -63,6 +94,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           Copy-Item -Recurse build/PullupSelecta_artefacts/Release/VST3/*.vst3 $dir
           Copy-Item build/PullupSelecta_artefacts/Release/Standalone/*.exe $dir
+          Copy-Item INSTALL.txt, NOTICE.txt, EULA.txt $dir
           Compress-Archive -Path $dir -DestinationPath "dist/PullupSelecta-$env:PS_VERSION-Windows-x64.zip"
       - uses: actions/upload-artifact@v4
         with:
@@ -72,6 +104,7 @@ jobs:
   engine:
     name: Engine tests (Linux)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - run: cmake -B build -DPS_BUILD_PLUGIN=OFF
