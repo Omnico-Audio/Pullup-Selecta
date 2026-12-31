@@ -638,7 +638,8 @@ int main()
             w->setUiScale (0.75f);
             CHECK (std::abs (w->getWidth() - 930) <= 2);
             CHECK (w->getHeight() <= juce::roundToInt (w->main().getHeight() * 0.75f) + 1);
-            w->setUiScale (1.0f);                                      // leave the saved size as it was
+            for (float z : { 1.25f, 0.75f, 1.5f, 1.0f }) w->setUiScale (z); // ends at 100%, which leaves the saved size as it was
+            CHECK (std::abs (w->getWidth() - 1240) <= 2);              // changing size never narrows the window, even when the view scrolls
         }
     }
     std::printf ("%d checks, %d failures\n", checks, failures);

@@ -3128,11 +3128,13 @@ void PullupSelectaWindow::componentMovedOrResized (juce::Component&, bool, bool 
 
 void PullupSelectaWindow::setUiScale (float s)
 {
+    // Measure the window, not the view: a scrolling view is narrower by the scroll bar, so its width would shrink the window each time
+    const float unscaledWidth = (float) getWidth() / scale;
     scale = juce::jlimit (0.6f, 2.0f, s);
     saveUiScale (scale);
     content->setUiScaleShown (scale);
     setResizeLimits (juce::roundToInt (1180 * scale), 360, juce::roundToInt (2400 * scale), juce::jmax (600, maxWindowHeight()));
-    setSize (juce::roundToInt ((float) content->getWidth() * scale), juce::jmin (juce::roundToInt ((float) content->getHeight() * scale), maxWindowHeight()));
+    setSize (juce::roundToInt (unscaledWidth * scale), juce::jmin (juce::roundToInt ((float) content->getHeight() * scale), maxWindowHeight()));
     layoutContent();
     repaint();
 }
